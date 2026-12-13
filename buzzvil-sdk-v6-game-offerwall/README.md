@@ -186,7 +186,7 @@ docker run --read-only --tmpfs /tmp -v game-offerwall-data:/data -p 8080:8080 --
 
 ### 2. Android 앱
 
-JDK 17과 Android SDK 35가 필요합니다. `android/local.properties`에 앱 id와 서버 주소를 적고 빌드합니다. 이 파일은 git에 올리지 않습니다. Gradle 옵션 `-PbuzzvilAppId=... -PrewardServerUrl=...`로 넘겨도 됩니다.
+JDK 17과 Android SDK 36이 필요합니다. target API는 36, 버즈빌 SDK는 6.10.2입니다. 같은 저장소의 `buzzvil-sdk-v6-android` 샘플은 SDK 6.9.2를 씁니다. `android/local.properties`에 앱 id와 서버 주소를 적고 빌드합니다. 이 파일은 git에 올리지 않습니다. Gradle 옵션 `-PbuzzvilAppId=... -PrewardServerUrl=...`로 넘겨도 됩니다.
 
 ```properties
 buzzvilAppId=YOUR_APP_ID
@@ -200,7 +200,7 @@ cd android
 
 서버 주소 기본값 `http://10.0.2.2:8080`은 에뮬레이터에서 본 내 컴퓨터입니다. 실제 기기에서는 같은 네트워크의 컴퓨터 IP나 https 서버 주소를 씁니다. 디버그 빌드만 http를 허용하고, 배포판은 https 주소를 써야 합니다.
 
-SDK 초기화는 비동기로 끝나서, `BuzzvilSdk.initialize` 바로 뒤에 `login`을 부르면 실패할 수 있습니다. SDK 6.10.2의 `initialize`는 세 번째 인자 `onCompleted`로 초기화가 끝났을 때 부를 함수를 받으므로, 이 샘플은 `GameOfferwallApp.kt`에서 그 안에 로그인합니다. **이 인자는 공개 문서에 없습니다.** SDK 버전을 올릴 때 시그니처가 그대로인지 확인하세요. 로그인이 아직 안 됐으면 오퍼월을 열 때 한 번 더 로그인합니다.
+SDK 초기화는 비동기로 끝나므로 로그인은 초기화가 끝난 뒤 해야 합니다. 이 샘플은 `GameOfferwallApp.kt`에서 `BuzzvilSdk.initialize`의 마지막 인자(초기화가 끝나면 불리는 함수) 안에서 로그인합니다. 로그인이 아직 안 됐으면 오퍼월을 열 때 한 번 더 로그인합니다.
 
 ### 3. 광고 참여 없이 흐름 시험하기
 

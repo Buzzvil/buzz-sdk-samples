@@ -1,9 +1,8 @@
 /*
  * 버즈빌 SDK는 Application.onCreate()에서 다른 SDK 함수보다 먼저 초기화한다.
  *
- * 초기화는 비동기로 끝나므로 initialize 바로 뒤에 login을 부르면 NOT_INITIALIZED로 실패할 수 있다.
- * SDK 6.10.2의 initialize는 세 번째 인자로 초기화가 끝났을 때 부를 함수(onCompleted)를 받아 거기서 로그인한다.
- * 이 인자는 공개 문서에 없어 SDK를 올릴 때 시그니처가 그대로인지 확인해야 한다(README "주의").
+ * 초기화는 비동기로 끝나므로 로그인은 초기화가 끝난 뒤 해야 한다. initialize의 마지막 인자(onCompleted)가
+ * 초기화가 끝나면 불리므로 거기서 로그인한다.
  */
 package com.buzzvil.sample.gameofferwall
 
