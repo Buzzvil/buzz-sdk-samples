@@ -32,6 +32,21 @@ describe("포스트백 적립", () => {
     ]);
   });
 
+  it("32자를 넘는 64자 transaction_id도 적립하고 중복을 막는다", async () => {
+    const { app, ledger } = setup();
+    const transactionId = `${"1".repeat(20)}_${"2".repeat(43)}`;
+
+    const first = await sendSignedPostback(app, {
+      transaction_id: transactionId,
+    });
+    const second = await sendSignedPostback(app, {
+      transaction_id: transactionId,
+    });
+
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(ledger.inbox(USER_ID).length).toBe(1);
+  });
+
   it("대응표대로 세 재화를 연료·보석·바구니로 나눠 적립한다", async () => {
     const { app, ledger } = setup();
 
