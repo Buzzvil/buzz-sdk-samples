@@ -9,6 +9,12 @@ describe("CURRENCY_MAP 읽기", () => {
     });
   });
 
+  it("currency_id가 '__proto__'여도 대응표의 자기 항목으로 읽는다", () => {
+    const map = parseCurrencyMap('{"__proto__":"gem"}');
+
+    expect(Object.entries(map)).toEqual([["__proto__", "gem"]]);
+  });
+
   it("비어 있으면 빈 대응표가 된다", () => {
     expect(parseCurrencyMap("  ")).toEqual({});
   });

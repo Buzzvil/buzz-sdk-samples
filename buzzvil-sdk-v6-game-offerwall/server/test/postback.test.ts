@@ -142,6 +142,18 @@ describe("포스트백 적립", () => {
     expect(ledger.recentPostbacks(1)[0]?.result).toBe("unknown_currency");
   });
 
+  it.each([["toString"], ["constructor"], ["__proto__"]])(
+    "currency_id가 객체 기본 속성 이름 '%s'이어도 대응표에 없으면 422로 돌려준다",
+    async (currencyId) => {
+      const { app, ledger } = setup();
+
+      const res = await sendSignedPostback(app, { currency_id: currencyId });
+
+      expect(res.status).toBe(422);
+      expect(ledger.inbox(USER_ID)).toEqual([]);
+    },
+  );
+
   it("허용 목록에 없는 유닛은 서명이 맞아도 403으로 거절한다", async () => {
     const { app, ledger } = setup();
 

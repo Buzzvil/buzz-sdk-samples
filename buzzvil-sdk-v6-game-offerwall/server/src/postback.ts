@@ -10,7 +10,7 @@
  * 적립할 값은 모두 서명으로 확인한 필드(user_id, currency_id, currency_count)에서만 가져온다.
  * 서명을 확인하지 못한 요청은 누구나 보낼 수 있어, 로그와 DB 모두 받은 값 없이 결과·본문 크기만 남긴다.
  */
-import type { Config } from "./config.js";
+import { type Config, gameCurrencyOf } from "./config.js";
 import type { Ledger, PostbackResult } from "./db.js";
 import type { Logger } from "./logger.js";
 import {
@@ -140,7 +140,7 @@ export function handlePostback(
     );
   }
 
-  const currency = config.currencyMap[signed.currency_id];
+  const currency = gameCurrencyOf(config.currencyMap, signed.currency_id);
   if (currency === undefined) {
     return finish(signatureCheck, { status: 422, result: "unknown_currency" });
   }

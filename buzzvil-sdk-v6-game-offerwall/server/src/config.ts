@@ -4,6 +4,8 @@
  * 비밀 값(POSTBACK_HMAC_KEY, ADMIN_TOKEN)은 있는지 여부만 로그에 남기고 값은 어디에도 찍지 않는다.
  * ALLOWED_UNIT_IDS와 CURRENCY_MAP은 기본값이 비어 있다. 설정하지 않으면 포스트백을 적립하지 않고 거절해,
  * 설정을 빠뜨린 채 띄워도 아무 유닛·재화나 적립되지 않게 한다.
+ * 대응표는 일반 객체라 currency_id가 "toString"·"__proto__" 같은 기본 속성 이름이면 프로토타입 값이 잡힌다.
+ * 그래서 Object.fromEntries로 만들고(자기 속성 "__proto__"도 그대로 둔다) gameCurrencyOf로 자기 속성만 찾는다.
  * MAX_CURRENCY_COUNT는 포스트백(적립함 항목) 하나의 개수 상한이다. 위쪽 끝은 Android 샘플 앱이 항목 하나의
  * 개수를 Int(32비트)로 받는 데 맞췄다. 앱은 여러 항목을 더한 합계와 잔액을 Long으로 다룬다.
  */
@@ -42,16 +44,23 @@ export function parseCurrencyMap(
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new Error("CURRENCY_MAP은 JSON 객체여야 합니다");
   }
-  const map: Record<string, GameCurrency> = {};
+  const entries: [string, GameCurrency][] = [];
   for (const [currencyId, gameCurrency] of Object.entries(parsed)) {
     if (!isGameCurrency(gameCurrency)) {
       throw new Error(
         `CURRENCY_MAP의 ${currencyId} 값은 ${GAME_CURRENCIES.join("|")} 중 하나여야 합니다`,
       );
     }
-    map[currencyId] = gameCurrency;
+    entries.push([currencyId, gameCurrency]);
   }
-  return map;
+  return Object.fromEntries(entries);
+}
+
+export function gameCurrencyOf(
+  map: Record<string, GameCurrency>,
+  currencyId: string,
+): GameCurrency | undefined {
+  return Object.hasOwn(map, currencyId) ? map[currencyId] : undefined;
 }
 
 function parseList(raw: string | undefined): string[] {
