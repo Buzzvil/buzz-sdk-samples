@@ -7,7 +7,10 @@
  *
  * 서명할 글은 값을 ":"로 잇기만 하므로, 값 안에 ":"가 있으면 같은 글을 다른 값 묶음으로 나눌 수 있다.
  * 예: 서명된 "T:alice:1:E:gem:1"을 transaction_id "T:alice", user_id "1", point "E", event_at ""로 보내도
- * 같은 글이 되어 서명이 맞고, 다른 사용자에게 새 거래로 적립된다. 그래서 ":"가 든 값은 서명과 상관없이 거절한다.
+ * 같은 글이 되어 서명이 맞고, 다른 사용자에게 새 거래로 적립된다.
+ * user_id를 뺀 다섯 값에 ":"가 없으면 transaction_id는 첫 조각, 뒤 네 값은 마지막 네 조각으로 정해지고
+ * 그 사이가 모두 user_id라 글을 나누는 방법이 하나뿐이다. 그래서 ":"는 user_id에만 허용하고
+ * 나머지 값에 있으면 서명과 상관없이 거절한다. user_id 형식은 매체마다 달라 ":"가 들어갈 수 있다.
  *
  * 비교는 hex를 풀어 바이트끼리 timingSafeEqual로 해서, 응답 시간으로 서명을 한 글자씩 맞혀 보는 공격을 막는다.
  */
@@ -26,6 +29,10 @@ export const SIGNED_FIELDS = [
 ] as const;
 
 export type SignedFields = Record<(typeof SIGNED_FIELDS)[number], string>;
+
+const FIELDS_WITHOUT_SEPARATOR = SIGNED_FIELDS.filter(
+  (name) => name !== "user_id",
+);
 
 export type SignatureCheck =
   | "ok"
@@ -50,7 +57,9 @@ export function verifySignature(
   c: string | undefined,
 ): SignatureCheck {
   if (c === undefined || c.trim() === "") return "missing";
-  if (SIGNED_FIELDS.some((name) => fields[name].includes(SEPARATOR))) {
+  if (
+    FIELDS_WITHOUT_SEPARATOR.some((name) => fields[name].includes(SEPARATOR))
+  ) {
     return "ambiguous_field";
   }
   const given = c.trim();

@@ -61,8 +61,22 @@ describe("서명 확인", () => {
     expect(verifySignature(KEY, fields, undefined)).toBe("missing");
   });
 
-  it("값에 ':'가 있으면 서명이 맞아도 거절한다", () => {
-    const withColon = { ...fields, user_id: "user:1" };
+  it("user_id에 ':'가 있어도 서명이 맞으면 받는다", () => {
+    const withColon = { ...fields, user_id: "kakao:12345" };
+
+    expect(verifySignature(KEY, withColon, signWith(KEY, withColon))).toBe(
+      "ok",
+    );
+  });
+
+  it.each([
+    "transaction_id",
+    "point",
+    "event_at",
+    "currency_id",
+    "currency_count",
+  ] as const)("%s에 ':'가 있으면 서명이 맞아도 거절한다", (name) => {
+    const withColon = { ...fields, [name]: `${fields[name]}:x` };
 
     expect(verifySignature(KEY, withColon, signWith(KEY, withColon))).toBe(
       "ambiguous_field",

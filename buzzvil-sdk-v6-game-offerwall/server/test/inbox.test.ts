@@ -92,9 +92,20 @@ describe("적립함", () => {
     const { app } = setup();
 
     const res = await app.request(
-      `/api/users/${encodeURIComponent("a:b")}/inbox`,
+      `/api/users/${encodeURIComponent("a b")}/inbox`,
     );
 
     expect(res.status).toBe(400);
+  });
+
+  it("':'가 든 사용자 id도 자기 적립함을 받아 간다", async () => {
+    const { app } = setup();
+    const userId = "kakao:12345";
+    await sendSignedPostback(app, { user_id: userId });
+
+    const res = await claim(app, encodeURIComponent(userId), [1]);
+
+    const body = (await res.json()) as { claimed: { amount: number }[] };
+    expect(body.claimed.map((i) => i.amount)).toEqual([3]);
   });
 });

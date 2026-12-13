@@ -21,7 +21,7 @@ const CLAIM_MAX_BYTES = 8 * KIB;
 const CLAIM_MAX_IDS = 100;
 const ADMIN_DEFAULT_LIMIT = 20;
 const ADMIN_MAX_LIMIT = 200;
-const USER_ID_PATTERN = /^[A-Za-z0-9._-]{1,255}$/;
+const USER_ID_PATTERN = /^[A-Za-z0-9._:@-]{1,255}$/;
 
 export type AppDeps = {
   config: Config;
