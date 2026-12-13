@@ -6,7 +6,7 @@
  *    지난번 claim이 응답을 받기 전에 끊겼으면 화면을 열 때와 버튼을 누를 때 같은 claimId로 다시 물어 마저 지급한다.
  *    버튼은 대기 claim을 마친 뒤 적립함을 다시 읽어 남은 항목을 새 claim으로 이어 보낸다.
  *
- * 코루틴 취소(CancellationException)는 잡아 삼키지 않고 다시 던진다. 삼키면 화면이 닫힌 뒤에도 화면을 고치거나
+ * 코루틴 취소(CancellationException)는 잡아 삼키지 않고 다시 던진다. 삼키면 화면이 닫힌 뒤에도 화면을 갱신하거나
  * 실패 알림을 띄우려 한다. 보상 손실은 claimId로 막는다.
  */
 package com.buzzvil.sample.gameofferwall

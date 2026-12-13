@@ -53,7 +53,7 @@ sequenceDiagram
 
 ## 보상 받아 가기(claim)
 
-claim은 서버가 적립함 항목을 "받아 간 것"으로 표시하고 앱이 그 보상을 지급하는 두 단계라, 그 사이에 끊기면 보상이 사라질 수 있습니다. 서버는 표시를 마쳤는데 응답이 앱에 닿지 않는 경우(응답 유실, 시간 초과)나, 응답을 받기 전에 사용자가 화면을 닫는 경우입니다. 다시 claim해도 서버는 이미 받아 간 항목이라 돌려주지 않습니다.
+claim은 서버가 적립함 항목을 "받아 간 것"으로 표시하고 앱이 그 보상을 지급하는 두 단계라, 그 사이에 끊기면 보상이 사라질 수 있습니다. 끊기는 경우는 둘입니다. 서버가 표시를 마쳤는데 응답이 앱에 닿지 않을 때(응답 유실, 시간 초과)와, 응답을 받기 전에 사용자가 화면을 닫을 때입니다. 다시 claim해도 서버는 이미 받아 간 항목이라 돌려주지 않습니다.
 
 그래서 같은 claim 요청을 여러 번 보내도 결과가 같게(멱등) 만듭니다.
 
@@ -68,7 +68,7 @@ claim은 서버가 적립함 항목을 "받아 간 것"으로 표시하고 앱�
 
 409 `claim_id_in_use`는 `claimId`가 다른 계정에 묶였다는 뜻입니다. 앱이 claim을 만든 계정 id로 다시 보내고 `claimId`를 UUID로 만들면 생기지 않습니다. 그래도 생기면 앱은 claim을 지우지 않고 오류를 보이며, 그 claim을 마칠 때까지 새 claim을 보내지 않습니다. 보상을 몰래 버리지 않기 위해서이니, 서버의 `claims` 기록으로 원인을 찾으세요.
 
-Kotlin 코루틴을 쓴다면 `catch (e: Exception)`이 화면 종료로 생긴 `CancellationException`까지 삼키지 않게 그 예외는 다시 던집니다. 삼키면 닫힌 화면을 고치거나 실패 알림을 띄우려 합니다. 보상 손실은 위의 `claimId`가 막습니다.
+Kotlin 코루틴을 쓴다면 `catch (e: Exception)`이 화면 종료로 생긴 `CancellationException`까지 삼키지 않게 그 예외는 다시 던집니다. 삼키면 닫힌 화면을 갱신하거나 실패 알림을 띄우려 합니다. 보상 손실은 위의 `claimId`가 막습니다.
 
 ## 포스트백
 
@@ -192,7 +192,7 @@ docker run --read-only --tmpfs /tmp -v game-offerwall-data:/data -p 8080:8080 --
 
 ### 2. Android 앱
 
-JDK 17과 Android SDK 36이 필요합니다. target API는 36, 버즈빌 SDK는 6.10.2입니다. 같은 저장소의 `buzzvil-sdk-v6-android` 샘플은 SDK 6.9.2를 씁니다. `android/local.properties`에 앱 id와 서버 주소를 적고 빌드합니다. 이 파일은 git에 올리지 않습니다. Gradle 옵션 `-PbuzzvilAppId=... -PrewardServerUrl=...`로 넘겨도 됩니다.
+JDK 17과 Android SDK 36이 필요합니다. target API는 36, 버즈빌 SDK는 6.10.2입니다. `android/local.properties`에 앱 id와 서버 주소를 적고 빌드합니다. 이 파일은 git에 올리지 않습니다. Gradle 옵션 `-PbuzzvilAppId=... -PrewardServerUrl=...`로 넘겨도 됩니다.
 
 ```properties
 buzzvilAppId=YOUR_APP_ID
