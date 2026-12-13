@@ -1,0 +1,217 @@
+# 게임 오퍼월 연동 샘플 (Android + 매체 서버)
+
+게임 안에서 버즈빌 오퍼월을 열고, 사용자가 광고에 참여해 받은 보상을 게임 재화로 지급하는 흐름 전체를 담은 샘플입니다. Android 앱 하나와 매체 서버 하나로 되어 있습니다.
+
+앱만 붙여서는 보상이 지급되지 않습니다. 사용자가 광고 참여를 마치면 버즈빌 서버가 매체 서버로 "이 사용자에게 이 재화를 몇 개 지급하라"는 요청을 보냅니다. 이 요청을 포스트백이라고 부릅니다. 매체 서버는 포스트백이 정말 버즈빌이 보낸 것인지 서명으로 확인하고, 같은 보상이 두 번 지급되지 않게 막은 뒤 지급해야 합니다.
+
+이 문서에서 쓰는 말은 아래와 같습니다.
+
+- **오퍼월(혜택 허브)**: 버즈빌 SDK가 띄우는 광고 목록 화면입니다. SDK와 버즈빌 문서에서는 혜택 허브(Benefit Hub)라고 부릅니다.
+- **유닛**: 광고를 내보내는 지면 하나를 가리키는 버즈빌의 단위입니다. 오퍼월마다 유닛 id가 하나 있고, 포스트백에 `unit_id`로 들어옵니다.
+- **적립함**: 이 샘플 서버가 포스트백으로 받은 보상을 앱이 받아 갈 때까지 쌓아 두는 곳입니다.
+- **연료·보석·바구니**: 이 샘플이 가정한 게임 재화 세 가지입니다. 서버 설정에서는 `fuel`, `gem`, `basket`으로 씁니다.
+
+## 시작하기 전에 버즈빌 담당 매니저에게 받을 것
+
+| 받을 것 | 쓰는 곳 |
+| --- | --- |
+| 앱 id | Android 앱의 `buzzvilAppId` |
+| 오퍼월 유닛 id | 서버의 `ALLOWED_UNIT_IDS` |
+| 재화별 `currency_id` 값 | 서버의 `CURRENCY_MAP` |
+| 포스트백 HMAC 키 | 서버의 `POSTBACK_HMAC_KEY`. 서버에만 둡니다 |
+
+매체가 매니저에게 알려 줄 것은 포스트백을 받을 주소입니다. 이 샘플 서버라면 `https://api.your-game.com/postback`처럼 서버 주소 뒤에 `/postback`을 붙인 주소입니다.
+
+## 연동 흐름
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as 게임 앱
+    participant SDK as 버즈빌 SDK
+    participant Hub as 오퍼월(혜택 허브)
+    participant Buzzvil as 버즈빌 서버
+    participant Server as 매체 서버
+
+    App->>SDK: initialize(앱 id), 끝나면 login(게임 계정 id)
+    App->>SDK: BuzzBenefitHub.show()
+    SDK->>Hub: 오퍼월 화면 열기
+    Hub->>Buzzvil: 사용자가 광고에 참여
+    Buzzvil->>Server: POST /postback (transaction_id, user_id, currency_id, currency_count, c ...)
+    Server->>Server: 유닛 확인, 서명 c 확인, transaction_id 중복 확인
+    Server->>Server: currency_id를 게임 재화로 바꿔 적립함에 쌓기
+    Server-->>Buzzvil: 200 OK
+    App->>Server: GET /api/users/{게임 계정 id}/inbox (주기적으로)
+    App->>Server: POST /api/users/{게임 계정 id}/inbox/claim
+    Server-->>App: 받아 간 보상 목록
+    App->>App: 연료·보석·바구니 지급
+```
+
+앱이 SDK에 로그인할 때 넘긴 게임 계정 id가 포스트백의 `user_id`로 그대로 돌아옵니다. 서버는 이 값으로 어느 계정에 지급할지 정합니다. 그래서 SDK 로그인에는 게임 서버가 아는 계정 id를 넘겨야 합니다.
+
+## 포스트백
+
+버즈빌은 `application/x-www-form-urlencoded` 형식의 POST로 보냅니다. 필드 대부분은 버즈빌의 [매체사 포인트 적립 포스트백 API 연동 가이드](https://buzzvil.atlassian.net/wiki/spaces/BDG/pages/1756004654/API)와 같고, 게임 오퍼월처럼 재화가 여럿인 포스트백에는 `currency_id`와 `currency_count`가 더 붙습니다. 아래에서 "가이드"는 이 문서를 말합니다.
+
+| 필드 | 뜻 | 서명에 들어가나 |
+| --- | --- | --- |
+| `transaction_id` | 보상 한 건의 id. 버즈빌이 다시 보내도 같은 값입니다. 최대 32자 | 예, 1번째 |
+| `user_id` | SDK 로그인에 쓴 게임 계정 id. 최대 255자 | 예, 2번째 |
+| `point` | 포인트 값. 게임 재화 지급에는 쓰지 않지만 서명에 들어가므로 받은 값을 그대로 씁니다 | 예, 3번째 |
+| `event_at` | 보상 시각. 1970년 1월 1일부터 센 초 | 예, 4번째 |
+| `currency_id` | 지급할 재화의 id. 값은 매니저에게 받습니다 | 예, 5번째 |
+| `currency_count` | 지급할 재화 개수 | 예, 6번째 |
+| `unit_id` | 광고가 나온 유닛 id | 아니요 |
+| `title` | 참여한 광고 이름. 비어 있을 수 있습니다 | 아니요 |
+| `c` | 서명 | - |
+| `action_type`, `revenue_type`, `campaign_id`, `extra` | 참여 방식, 광고 유형, 캠페인 id, 추가 정보. 오지 않을 수도 있어 없어도 처리해야 합니다 | 아니요 |
+
+### 서명 형식
+
+서명 `c`는 HMAC-SHA256으로 만듭니다. HMAC은 버즈빌과 매체만 아는 키로 글에 서명하는 방식이라, 키를 모르는 사람은 맞는 서명을 만들 수 없습니다. 다중 재화 포스트백은 아래 두 번째 줄의 글에 서명하고, 결과를 64자 16진수(hex) 문자열로 보냅니다. 키는 받은 문자열 그대로 쓰고 base64 풀기 같은 변환을 하지 않습니다. 값 사이에는 띄어쓰기 없이 `:`만 들어갑니다.
+
+```
+가이드의 일반 포스트백:  transaction_id:user_id:point:event_at
+게임 오퍼월(다중 재화):  transaction_id:user_id:point:event_at:currency_id:currency_count
+```
+
+가이드의 예시 코드는 첫 줄처럼 네 값만 씁니다. 게임 오퍼월 포스트백에 그대로 쓰면 서명이 맞지 않으니 `:currency_id:currency_count`를 붙이세요.
+
+### 응답 코드
+
+버즈빌은 200, 204, 409를 지급 성공으로 봅니다. 그 밖의 응답이면 같은 `transaction_id`로 1분, 10분, 1시간, 3시간, 24시간 뒤에 최대 5번 다시 보냅니다. 이 샘플 서버는 아래처럼 응답하고, 거절할 때는 응답 본문에 까닭(`rejected_unit`, `rejected_signature` 등)을 씁니다.
+
+| 경우 | 응답 | 까닭 |
+| --- | --- | --- |
+| 새로 적립 | 200 `OK` | |
+| 이미 적립한 `transaction_id` | 200 `OK` | 이미 지급했으므로 성공으로 알립니다. 409를 써도 됩니다 |
+| 필수 필드 없음, 개수가 양의 정수가 아님 | 400 | |
+| 허용하지 않은 유닛 | 403 | |
+| 서명 없음, 형식이 틀림, 값이 맞지 않음 | 403 | |
+| `CURRENCY_MAP`에 없는 `currency_id` | 422 | 버즈빌이 다시 보내기 전에 설정을 고쳐 서버를 다시 시작하면 그때 적립됩니다 |
+| `POSTBACK_HMAC_KEY`가 비어 있음 | 503 | 키를 넣고 다시 시작하면 재시도 때 적립됩니다 |
+
+지급하지 못했는데 200을 돌려주면 버즈빌은 성공으로 보고 다시 보내지 않습니다. 지급하지 못했으면 반드시 200이 아닌 코드를 돌려주세요.
+
+## 보안 체크리스트
+
+이 샘플을 다른 언어로 옮길 때도 아래는 모두 지켜야 합니다.
+
+- [ ] HMAC 키는 서버 환경 변수에만 둡니다. 앱, 저장소, 로그에 넣지 않습니다.
+- [ ] 서명 `c`가 없거나 틀린 포스트백은 지급하지 않습니다.
+- [ ] 서명은 걸리는 시간이 입력과 상관없이 같은 비교 함수로 확인합니다. Node는 `crypto.timingSafeEqual`, Java는 `MessageDigest.isEqual`이 그런 함수입니다. 문자열 `==` 비교는 앞 글자가 맞을수록 오래 걸려, 응답 시간으로 서명을 한 글자씩 맞혀 볼 수 있습니다.
+- [ ] `transaction_id`에 DB 유니크 제약을 걸어, 같은 포스트백이 두 번 와도 한 번만 지급합니다. "있는지 조회한 뒤 없으면 저장"으로 나눠 하면 동시에 온 두 요청이 모두 조회를 통과할 수 있으니 제약으로 막습니다.
+- [ ] 지급할 계정, 재화, 개수는 서명에 들어간 값(`user_id`, `currency_id`, `currency_count`)에서만 가져옵니다. 서명에 들어가지 않는 필드(`title` 등)로 지급량을 정하지 않습니다.
+- [ ] `user_id`를 뺀 서명 값(`transaction_id`, `point`, `event_at`, `currency_id`, `currency_count`)에 `:`가 있으면 거절합니다. 서명할 글은 값을 `:`로 잇기만 하므로 값 경계가 글에 남지 않습니다. 예를 들어 `user_id`가 `evil:alice`인 보상의 서명을, `transaction_id`를 `T1:evil`로, `user_id`를 `alice`로 나눠 보내도 같은 글이 되어 서명이 맞고 `alice`에게 새 거래로 적립됩니다. 나머지 다섯 값에 `:`가 없으면 글을 나누는 방법이 하나뿐이라, 매체마다 형식이 다른 `user_id`에는 `:`를 허용해도 됩니다.
+- [ ] 약속한 유닛 id에서 온 포스트백만 받습니다.
+- [ ] 포스트백 주소는 HTTPS로 받고, 가이드의 "IP Whitelist 추가" 절에 적힌 버즈빌 서버 IP에서 온 요청만 받도록 방화벽을 둡니다.
+
+## 폴더 구성
+
+| 경로 | 내용 |
+| --- | --- |
+| `android/` | Kotlin 앱. 버즈빌 SDK v6.10.2 |
+| `android/.../GameOfferwallApp.kt` | SDK 초기화와 로그인 |
+| `android/.../MainActivity.kt` | 오퍼월 열기, 적립함 확인, 보상 받아 가기, 적립 내역 열기 |
+| `android/.../RewardServer.kt` | 매체 서버 적립함 API 호출 |
+| `server/` | Node.js 매체 서버. TypeScript, Hono 웹 프레임워크, SQLite |
+| `server/src/signature.ts` | 포스트백 서명 확인 |
+| `server/src/postback.ts` | 포스트백 처리 순서와 응답 코드 |
+| `server/src/db.ts` | 받은 포스트백 기록과 적립함 |
+
+## 실행하기
+
+### 1. 매체 서버
+
+Node.js 22.13 이상과 pnpm이 필요합니다.
+
+```sh
+cd server
+pnpm install
+cp .env.example .env   # 매니저에게 받은 값으로 채웁니다
+pnpm dev               # http://localhost:8080
+pnpm test              # 서명, 중복 거래, 재화 대응, 적립함 시험
+```
+
+| 환경 변수 | 기본값 | 뜻 |
+| --- | --- | --- |
+| `POSTBACK_HMAC_KEY` | 빈 값 | 포스트백 HMAC 키 |
+| `ALLOWED_UNIT_IDS` | 빈 값 | 받을 유닛 id, 쉼표로 구분. 비어 있으면 모두 거절합니다 |
+| `CURRENCY_MAP` | `{}` | `currency_id`를 게임 재화(`fuel`, `gem`, `basket`)로 잇는 JSON |
+| `ADMIN_TOKEN` | 빈 값 | `/admin/postbacks` 토큰. 비어 있으면 그 경로는 404입니다 |
+| `PORT` | `8080` | 서버가 듣는 포트 |
+| `DATA_DIR` | `./data` | SQLite 파일을 둘 폴더 |
+| `LOG_LEVEL` | `info` | `silent`이면 로그를 끕니다 |
+
+| 경로 | 뜻 |
+| --- | --- |
+| `POST /postback` | 버즈빌 포스트백 |
+| `GET /api/users/{게임 계정 id}/inbox` | 아직 받아 가지 않은 보상 목록. 항목마다 `id`가 있습니다 |
+| `POST /api/users/{게임 계정 id}/inbox/claim` | 본문 `{"ids":[1,2]}`의 적립함 항목 `id`를 받아 간 것으로 표시하고 그 항목을 돌려줍니다 |
+| `GET /admin/postbacks?limit=20` | 최근 포스트백 기록. 헤더 `Authorization: Bearer <ADMIN_TOKEN>` |
+| `GET /healthz` | 상태 확인 |
+
+Docker로 띄울 수도 있습니다.
+
+```sh
+docker build -t game-offerwall-server server/
+docker run --read-only --tmpfs /tmp -v game-offerwall-data:/data -p 8080:8080 --env-file server/.env game-offerwall-server
+```
+
+### 2. Android 앱
+
+JDK 17과 Android SDK 35가 필요합니다. `android/local.properties`에 앱 id와 서버 주소를 적고 빌드합니다. 이 파일은 git에 올리지 않습니다. Gradle 옵션 `-PbuzzvilAppId=... -PrewardServerUrl=...`로 넘겨도 됩니다.
+
+```properties
+buzzvilAppId=YOUR_APP_ID
+rewardServerUrl=http://10.0.2.2:8080
+```
+
+```sh
+cd android
+./gradlew assembleDebug
+```
+
+서버 주소 기본값 `http://10.0.2.2:8080`은 에뮬레이터에서 본 내 컴퓨터입니다. 실제 기기에서는 같은 네트워크의 컴퓨터 IP나 https 서버 주소를 씁니다. 디버그 빌드만 http를 허용하고, 배포판은 https 주소를 써야 합니다.
+
+SDK 초기화는 비동기로 끝나서, `BuzzvilSdk.initialize` 바로 뒤에 `login`을 부르면 실패할 수 있습니다. SDK 6.10.2의 `initialize`는 세 번째 인자 `onCompleted`로 초기화가 끝났을 때 부를 함수를 받으므로, 이 샘플은 `GameOfferwallApp.kt`에서 그 안에 로그인합니다. **이 인자는 공개 문서에 없습니다.** SDK 버전을 올릴 때 시그니처가 그대로인지 확인하세요. 로그인이 아직 안 됐으면 오퍼월을 열 때 한 번 더 로그인합니다.
+
+### 3. 광고 참여 없이 흐름 시험하기
+
+서버에 서명한 포스트백을 직접 보내, 앱이 보상을 받아 가는지 볼 수 있습니다. 아래 명령에서 네 곳을 바꿔 씁니다.
+
+- `KEY`: `.env`의 `POSTBACK_HMAC_KEY`
+- `USER_ID`: 앱 화면 맨 아래에 나오는 게임 계정 id
+- `YOUR_UNIT_ID`: `.env`의 `ALLOWED_UNIT_IDS`에 넣은 값
+- `YOUR_CURRENCY_ID_1`: `CURRENCY_MAP`에서 `fuel`에 이은 `currency_id`
+
+`tx-test-1`은 시험용 거래 id, `1765594800`은 시험용 보상 시각입니다. 샘플 서버는 보상 시각으로 거절하지 않습니다.
+
+```sh
+KEY='시험용 HMAC 키'
+USER_ID='앱의 게임 계정 id'
+MSG="tx-test-1:${USER_ID}:0:1765594800:YOUR_CURRENCY_ID_1:3"
+C=$(printf %s "$MSG" | openssl dgst -sha256 -hmac "$KEY" -r | cut -d' ' -f1)
+curl -X POST http://localhost:8080/postback \
+  --data-urlencode transaction_id=tx-test-1 --data-urlencode "user_id=${USER_ID}" \
+  --data-urlencode point=0 --data-urlencode event_at=1765594800 \
+  --data-urlencode unit_id=YOUR_UNIT_ID \
+  --data-urlencode currency_id=YOUR_CURRENCY_ID_1 --data-urlencode currency_count=3 \
+  --data-urlencode "c=${C}"
+```
+
+5초 안에 앱 화면의 "가져올 보상"이 1건으로 바뀌고, "받은 보상 가져오기"를 누르면 연료가 3 늘어납니다. 같은 명령을 한 번 더 보내도 보상은 늘지 않습니다.
+
+첫 실제 포스트백이 오면 `/admin/postbacks` 응답의 `raw.currency_id`(받은 필드 원문의 `currency_id`)가 `CURRENCY_MAP`에 넣은 값과 같은지 확인하세요.
+
+## 샘플이 하지 않는 것
+
+실제 서비스에서는 아래를 채워야 합니다.
+
+- **적립함 API에 사용자 인증이 없습니다.** 남의 게임 계정 id를 알면 그 사람 보상을 받아 갈 수 있습니다. 게임 로그인 세션으로 주소의 계정 id가 요청한 본인인지 확인해야 합니다.
+- **재화를 기기에 저장합니다.** 재화를 서버가 관리하는 게임이면 claim을 처리하는 서버가 게임 계정에 바로 더하고, 앱은 결과만 보여 주는 편이 안전합니다. 지금 샘플은 서버가 항목을 받아 간 것으로 표시한 직후 앱이 꺼지면 그 보상을 잃을 수 있습니다.
+- **적립함을 5초마다 확인합니다.** 앱이 화면에 떠 있는 동안만 확인하지만, 사용자가 많으면 오퍼월을 닫고 돌아왔을 때만 확인하는 편이 서버 부담이 적습니다.
+
+## English summary
+
+This sample shows an end-to-end game offerwall integration. The Android app opens the Buzzvil Benefit Hub with Buzzvil SDK v6. When a user completes an ad, Buzzvil sends a server-to-server postback with `currency_id` and `currency_count`. The publisher server verifies the HMAC-SHA256 signature (hex) over `transaction_id:user_id:point:event_at:currency_id:currency_count`, credits each `transaction_id` only once, and keeps the reward in an inbox until the app claims it. Note that multi-currency postbacks append `:currency_id:currency_count` to the four-field message described in the general postback guide.
