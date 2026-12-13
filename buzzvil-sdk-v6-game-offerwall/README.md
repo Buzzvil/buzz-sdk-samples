@@ -184,8 +184,10 @@ Docker로 띄울 수도 있습니다.
 
 ```sh
 docker build -t game-offerwall-server server/
-docker run --read-only --tmpfs /tmp -v game-offerwall-data:/data -p 8080:8080 --env-file server/.env game-offerwall-server
+docker run --read-only --tmpfs /tmp -v game-offerwall-data:/data -p 8080:8080 --env-file server/.env -e DATA_DIR=/data game-offerwall-server
 ```
+
+`-e DATA_DIR=/data`는 지우지 마세요. `.env.example`을 복사한 `.env`에는 로컬용 `DATA_DIR=./data`가 있어, 이 값이 이미지의 `/data`를 덮으면 읽기 전용 컨테이너가 DB 폴더를 만들지 못하고 멈춥니다.
 
 ### 2. Android 앱
 
