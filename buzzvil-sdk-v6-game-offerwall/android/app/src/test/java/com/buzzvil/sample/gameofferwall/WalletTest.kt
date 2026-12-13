@@ -129,4 +129,14 @@ class ClaimPolicyTest {
 
         assertFalse(kept.any { (status, error) -> ClaimPolicy.shouldAbandon(status, error) })
     }
+
+    @Test
+    fun `항목이 100개를 넘으면 서버가 받는 100개씩 나눠 순서대로 claim한다`() {
+        val ids = (1L..250L).toList()
+
+        val batches = ClaimPolicy.batches(ids)
+
+        assertEquals(listOf(100, 100, 50), batches.map { it.size })
+        assertEquals(ids, batches.flatten())
+    }
 }

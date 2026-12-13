@@ -11,6 +11,8 @@
  * - ClaimPolicy: 서버가 거절한 claim은 다시 보내도 결과가 같은 오류(서버 app.ts가 400과 함께 돌려주는 error 값)일
  *   때만 버린다. 그 밖의 4xx(세션 만료 401·403, 프록시의 404·408·429, 다른 계정에 묶인 409)와 5xx·연결 실패는
  *   나중에 풀릴 수 있어 대기로 남긴다. 버리면 서버가 이미 가져간 보상을 잃는다.
+ *   서버는 claim 한 번에 항목 100개까지 받으므로(app.ts CLAIM_MAX_IDS) 그보다 많으면 100개씩 나눠
+ *   묶음마다 claimId를 따로 만들어 차례로 보낸다.
  * 저장소(WalletStore)를 바깥에서 받아 SharedPreferences 없이 JVM 단위 테스트로 돌린다.
  */
 package com.buzzvil.sample.gameofferwall
@@ -92,7 +94,10 @@ class Wallet(
 }
 
 object ClaimPolicy {
+    const val MAX_IDS_PER_CLAIM = 100
     private val PERMANENT_ERRORS = setOf("invalid_user_id", "invalid_json", "invalid_claim_request")
 
     fun shouldAbandon(status: Int, error: String): Boolean = status == 400 && error in PERMANENT_ERRORS
+
+    fun batches(ids: List<Long>): List<List<Long>> = ids.chunked(MAX_IDS_PER_CLAIM)
 }

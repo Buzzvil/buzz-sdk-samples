@@ -134,13 +134,14 @@ class MainActivity : AppCompatActivity() {
             toast(getString(R.string.claim_failed))
             return
         }
-        if (ids.isEmpty()) return
-        val claim = wallet.startClaim(userId, ids)
-        if (claim == null) {
-            toast(getString(R.string.claim_save_failed))
-            return
+        for (batch in ClaimPolicy.batches(ids)) {
+            val claim = wallet.startClaim(userId, batch)
+            if (claim == null) {
+                toast(getString(R.string.claim_save_failed))
+                return
+            }
+            if (!settle(claim)) return
         }
-        settle(claim)
     }
 
     private suspend fun settle(claim: PendingClaim): Boolean =
