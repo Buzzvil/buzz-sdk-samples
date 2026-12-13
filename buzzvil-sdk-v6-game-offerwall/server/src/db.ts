@@ -18,7 +18,8 @@ export type PostbackResult =
   | "rejected_unit"
   | "rejected_no_key"
   | "rejected_signature"
-  | "unknown_currency";
+  | "unknown_currency"
+  | "count_over_limit";
 
 export type PostbackLogInput = {
   transactionId: string | null;

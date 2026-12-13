@@ -2,9 +2,10 @@
  * 버즈빌 포스트백 처리.
  *
  * 버즈빌은 200·204·409를 적립 성공으로 보고, 그 밖의 응답이면 같은 transaction_id로 최대 5번 다시 보낸다
- * (1분, 10분, 1시간, 3시간, 24시간 뒤). 그래서
+ * (1분, 10분, 1시간, 3시간, 24시간 간격). 그래서
  * - 이미 적립한 transaction_id가 다시 오면 적립하지 않고 200을 돌려준다.
- * - 대응표에 없는 currency_id는 422로 돌려준다. CURRENCY_MAP을 고쳐 다시 띄우면 다음 재시도 때 적립된다.
+ * - 대응표에 없는 currency_id, MAX_CURRENCY_COUNT를 넘는 개수는 422로 돌려준다.
+ *   설정을 고쳐 다시 띄우면 다음 재시도 때 적립된다.
  * - HMAC 키가 비어 있으면 503으로 돌려준다. 키를 넣은 뒤 재시도 때 적립된다.
  * 적립할 값은 모두 서명으로 확인한 필드(user_id, currency_id, currency_count)에서만 가져온다.
  */
@@ -18,7 +19,6 @@ import {
 } from "./signature.js";
 
 const REQUIRED_FIELDS = [...SIGNED_FIELDS, "unit_id"] as const;
-const MAX_CURRENCY_COUNT = 1_000_000;
 
 export type PostbackStatus = 200 | 400 | 403 | 422 | 503;
 
@@ -29,14 +29,13 @@ export type PostbackOutcome = {
 
 export type PostbackConfig = Pick<
   Config,
-  "postbackHmacKey" | "allowedUnitIds" | "currencyMap"
+  "postbackHmacKey" | "allowedUnitIds" | "currencyMap" | "maxCurrencyCount"
 >;
 
-function parseCount(value: string): number | null {
+function parsePositiveCount(value: string): number | null {
   if (!/^\d+$/.test(value)) return null;
   const n = Number(value);
-  if (!Number.isSafeInteger(n) || n <= 0 || n > MAX_CURRENCY_COUNT) return null;
-  return n;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 
 export function handlePostback(
@@ -105,14 +104,19 @@ export function handlePostback(
     });
   }
 
-  const amount = parseCount(signed.currency_count);
+  const amount = parsePositiveCount(signed.currency_count);
   if (amount === null) {
     return finish(
       signatureCheck,
       { status: 400, result: "bad_request" },
-      {
-        invalid: "currency_count",
-      },
+      { invalid: "currency_count" },
+    );
+  }
+  if (amount > config.maxCurrencyCount) {
+    return finish(
+      signatureCheck,
+      { status: 422, result: "count_over_limit" },
+      { max_currency_count: config.maxCurrencyCount },
     );
   }
 

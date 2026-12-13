@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { createLogger } from "../src/logger.js";
 import {
   postbackParams,
   sendPostback,
@@ -166,6 +168,36 @@ describe("포스트백 적립", () => {
 
     expect(res.status).toBe(400);
     expect(ledger.inbox(USER_ID)).toEqual([]);
+  });
+
+  it("MAX_CURRENCY_COUNT를 넘는 개수는 422로 돌려주고, 상한을 올려 다시 시작하면 같은 포스트백 재시도에 적립한다", async () => {
+    const { app, ledger, config } = setup({ maxCurrencyCount: 10 });
+    const first = await sendSignedPostback(app, { currency_count: "11" });
+    const restarted = createApp({
+      config: { ...config, maxCurrencyCount: 20 },
+      ledger,
+      logger: createLogger("silent"),
+    });
+
+    const retried = await sendSignedPostback(restarted, {
+      currency_count: "11",
+    });
+
+    expect([first.status, await first.text()]).toEqual([
+      422,
+      "count_over_limit",
+    ]);
+    expect(retried.status).toBe(200);
+    expect(ledger.inbox(USER_ID).map((i) => i.amount)).toEqual([11]);
+  });
+
+  it("개수가 MAX_CURRENCY_COUNT와 같으면 적립한다", async () => {
+    const { app, ledger } = setup({ maxCurrencyCount: 10 });
+
+    const res = await sendSignedPostback(app, { currency_count: "10" });
+
+    expect(res.status).toBe(200);
+    expect(ledger.inbox(USER_ID).map((i) => i.amount)).toEqual([10]);
   });
 
   it("필수 필드 transaction_id가 없으면 400을 돌려준다", async () => {

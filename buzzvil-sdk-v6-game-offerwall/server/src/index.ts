@@ -33,6 +33,7 @@ const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
     dbPath: config.dbPath,
     allowedUnitIds: config.allowedUnitIds,
     currencyMap: config.currencyMap,
+    maxCurrencyCount: config.maxCurrencyCount,
     postbackKeyConfigured: config.postbackHmacKey !== "",
     adminEnabled: config.adminToken !== "",
   });

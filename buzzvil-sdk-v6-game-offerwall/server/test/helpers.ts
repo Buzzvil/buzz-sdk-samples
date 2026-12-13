@@ -14,6 +14,7 @@ export const FIXED_NOW = new Date("2026-12-13T03:00:00.000Z");
 export function setup(overrides: Partial<Config> = {}) {
   const config: Config = {
     port: 0,
+    maxCurrencyCount: 1_000_000,
     dbPath: ":memory:",
     postbackHmacKey: TEST_KEY,
     adminToken: TEST_ADMIN_TOKEN,

@@ -4,14 +4,21 @@
  * 비밀 값(POSTBACK_HMAC_KEY, ADMIN_TOKEN)은 있는지 여부만 로그에 남기고 값은 어디에도 찍지 않는다.
  * ALLOWED_UNIT_IDS와 CURRENCY_MAP은 기본값이 비어 있다. 설정하지 않으면 포스트백을 적립하지 않고 거절해,
  * 설정을 빠뜨린 채 띄워도 아무 유닛·재화나 적립되지 않게 한다.
+ * MAX_CURRENCY_COUNT는 포스트백(적립함 항목) 하나의 개수 상한이다. 위쪽 끝은 Android 샘플 앱이 항목 하나의
+ * 개수를 Int(32비트)로 받는 데 맞췄다. 앱은 여러 항목을 더한 합계와 잔액을 Long으로 다룬다.
  */
 import path from "node:path";
 
 export const GAME_CURRENCIES = ["fuel", "gem", "basket"] as const;
 export type GameCurrency = (typeof GAME_CURRENCIES)[number];
 
+const MAX_PORT = 65_535;
+const MAX_INT32 = 2_147_483_647;
+export const DEFAULT_MAX_CURRENCY_COUNT = 1_000_000;
+
 export type Config = {
   port: number;
+  maxCurrencyCount: number;
   dbPath: string;
   postbackHmacKey: string;
   adminToken: string;
@@ -55,19 +62,30 @@ function parseList(raw: string | undefined): string[] {
     .filter((s) => s !== "");
 }
 
-function parsePort(raw: string | undefined): number {
-  if (raw === undefined || raw.trim() === "") return 8080;
-  const port = Number(raw);
-  if (!Number.isInteger(port) || port <= 0) {
-    throw new Error(`PORT가 양의 정수가 아닙니다: ${raw}`);
+function parsePositiveInteger(
+  name: string,
+  raw: string | undefined,
+  defaultValue: number,
+  max: number,
+): number {
+  if (raw === undefined || raw.trim() === "") return defaultValue;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value <= 0 || value > max) {
+    throw new Error(`${name}는 1 이상 ${max} 이하 정수여야 합니다: ${raw}`);
   }
-  return port;
+  return value;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const dataDir = env.DATA_DIR?.trim() || "./data";
   return {
-    port: parsePort(env.PORT),
+    port: parsePositiveInteger("PORT", env.PORT, 8080, MAX_PORT),
+    maxCurrencyCount: parsePositiveInteger(
+      "MAX_CURRENCY_COUNT",
+      env.MAX_CURRENCY_COUNT,
+      DEFAULT_MAX_CURRENCY_COUNT,
+      MAX_INT32,
+    ),
     dbPath: path.join(dataDir, "rewards.db"),
     postbackHmacKey: env.POSTBACK_HMAC_KEY ?? "",
     adminToken: env.ADMIN_TOKEN ?? "",
