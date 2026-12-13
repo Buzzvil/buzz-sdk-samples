@@ -8,6 +8,7 @@
  *   설정을 고쳐 다시 띄우면 다음 재시도 때 적립된다.
  * - HMAC 키가 비어 있으면 503으로 돌려준다. 키를 넣은 뒤 재시도 때 적립된다.
  * 적립할 값은 모두 서명으로 확인한 필드(user_id, currency_id, currency_count)에서만 가져온다.
+ * 서명을 확인하지 못한 요청은 누구나 보낼 수 있어, 로그와 DB 모두 받은 값 없이 결과·본문 크기만 남긴다.
  */
 import type { Config } from "./config.js";
 import type { Ledger, PostbackResult } from "./db.js";
@@ -32,6 +33,11 @@ export type PostbackConfig = Pick<
   "postbackHmacKey" | "allowedUnitIds" | "currencyMap" | "maxCurrencyCount"
 >;
 
+export type PostbackRequest = {
+  fields: Record<string, string>;
+  bodyBytes: number;
+};
+
 function parsePositiveCount(value: string): number | null {
   if (!/^\d+$/.test(value)) return null;
   const n = Number(value);
@@ -39,7 +45,7 @@ function parsePositiveCount(value: string): number | null {
 }
 
 export function handlePostback(
-  fields: Record<string, string>,
+  { fields, bodyBytes }: PostbackRequest,
   config: PostbackConfig,
   ledger: Ledger,
   logger: Logger,
@@ -51,13 +57,17 @@ export function handlePostback(
     outcome: PostbackOutcome,
     detail: Record<string, unknown> = {},
   ): PostbackOutcome => {
+    const verified = signatureCheck === "ok";
     const log = {
       event: "postback",
-      transaction_id: raw.transaction_id,
-      user_id: raw.user_id,
-      unit_id: raw.unit_id,
-      currency_id: raw.currency_id,
-      currency_count: raw.currency_count,
+      ...(verified && {
+        transaction_id: raw.transaction_id,
+        user_id: raw.user_id,
+        unit_id: raw.unit_id,
+        currency_id: raw.currency_id,
+        currency_count: raw.currency_count,
+      }),
+      body_bytes: bodyBytes,
       signature: signatureCheck,
       result: outcome.result,
       status: outcome.status,
@@ -66,9 +76,10 @@ export function handlePostback(
     if (outcome.status === 200) logger.info(log);
     else logger.warn(log);
     ledger.logPostback({
-      transactionId: raw.transaction_id ?? null,
-      userId: raw.user_id ?? null,
-      raw,
+      bodyBytes,
+      transactionId: verified ? (raw.transaction_id ?? null) : null,
+      userId: verified ? (raw.user_id ?? null) : null,
+      raw: verified ? raw : null,
       signatureCheck,
       result: outcome.result,
       httpStatus: outcome.status,

@@ -71,11 +71,17 @@ export function createApp({ config, ledger, logger }: AppDeps): Hono {
     "/postback",
     bodyLimit({ maxSize: POSTBACK_MAX_BYTES, onError: tooLarge }),
     async (c) => {
+      const bodyBytes = (await c.req.arrayBuffer()).byteLength;
       const fields: Record<string, string> = {};
       for (const [name, value] of Object.entries(await c.req.parseBody())) {
         if (typeof value === "string") fields[name] = value;
       }
-      const outcome = handlePostback(fields, config, ledger, logger);
+      const outcome = handlePostback(
+        { fields, bodyBytes },
+        config,
+        ledger,
+        logger,
+      );
       return c.text(
         outcome.status === 200 ? "OK" : outcome.result,
         outcome.status,

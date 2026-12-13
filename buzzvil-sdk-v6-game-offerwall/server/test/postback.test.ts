@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
-import { createLogger } from "../src/logger.js";
+import { createLogger, type LogFields } from "../src/logger.js";
 import {
   postbackParams,
   sendPostback,
@@ -218,6 +218,75 @@ describe("포스트백 적립", () => {
     expect(Object.keys(ledger.recentPostbacks(1)[0]?.raw ?? {}).sort()).toEqual(
       Object.keys(p).sort(),
     );
+  });
+
+  it("본문이 16KiB를 넘는 포스트백은 413으로 거절하고 기록하지 않는다", async () => {
+    const { app, ledger } = setup();
+    const p = postbackParams({ extra: "x".repeat(16 * 1024) });
+
+    const res = await sendPostback(app, p, sign(p));
+
+    expect(res.status).toBe(413);
+    expect(ledger.recentPostbacks(1)).toEqual([]);
+  });
+
+  it("서명이 틀린 요청은 원문 없이 결과·시각·본문 크기만 기록한다", async () => {
+    const { app, ledger } = setup();
+    const p = postbackParams();
+    const body = new URLSearchParams({ ...p, c: "0".repeat(64) }).toString();
+
+    await sendPostback(app, p, "0".repeat(64));
+
+    expect(ledger.recentPostbacks(1)[0]).toEqual({
+      id: 1,
+      receivedAt: "2026-12-13T03:00:00.000Z",
+      bodyBytes: Buffer.byteLength(body),
+      transactionId: null,
+      userId: null,
+      raw: null,
+      signatureCheck: "mismatch",
+      result: "rejected_signature",
+      httpStatus: 403,
+    });
+  });
+
+  it("허용하지 않은 유닛에서 온 요청도 원문을 기록하지 않는다", async () => {
+    const { app, ledger } = setup();
+
+    await sendSignedPostback(app, { unit_id: "200000000000002" });
+
+    expect(ledger.recentPostbacks(1)[0]).toMatchObject({
+      result: "rejected_unit",
+      transactionId: null,
+      raw: null,
+    });
+  });
+
+  it("서명을 확인하지 못한 요청은 로그에도 받은 값 없이 결과와 본문 크기만 남긴다", async () => {
+    const { config, ledger } = setup();
+    const lines: LogFields[] = [];
+    const capture = (fields: LogFields) => {
+      lines.push(fields);
+    };
+    const app = createApp({
+      config,
+      ledger,
+      logger: { info: capture, warn: capture, error: capture },
+    });
+    const p = postbackParams();
+    const body = new URLSearchParams({ ...p, c: "0".repeat(64) }).toString();
+
+    await sendPostback(app, p, "0".repeat(64));
+
+    expect(lines).toEqual([
+      {
+        event: "postback",
+        body_bytes: Buffer.byteLength(body),
+        signature: "mismatch",
+        result: "rejected_signature",
+        status: 403,
+      },
+    ]);
   });
 });
 

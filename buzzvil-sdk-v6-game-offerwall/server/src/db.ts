@@ -1,7 +1,8 @@
 /*
  * SQLite 적립 장부. Node 내장 node:sqlite를 써서 네이티브 빌드 없이 돈다.
  *
- * - postbacks: 받은 포스트백 원문(서명 c는 뺀다)과 처리 결과. 연동 확인용.
+ * - postbacks: 받은 포스트백과 처리 결과. 연동 확인용.
+ *   서명을 확인한 포스트백만 원문(서명 c는 뺀다)을 남기고, 나머지는 결과·시각·본문 크기만 남긴다.
  * - credits: 적립 한 건 = 포스트백 한 건. transaction_id UNIQUE가 같은 포스트백의 두 번 적립을 막는다.
  *   claimed_at이 비어 있으면 앱이 아직 가져가지 않은 항목(적립함)이다.
  * 시각은 ISO 8601 UTC 문자열로 둔다. event_at은 버즈빌이 보낸 값(UNIX 초)을 그대로 둔다.
@@ -22,9 +23,10 @@ export type PostbackResult =
   | "count_over_limit";
 
 export type PostbackLogInput = {
+  bodyBytes: number;
   transactionId: string | null;
   userId: string | null;
-  raw: Record<string, string>;
+  raw: Record<string, string> | null;
   signatureCheck: string;
   result: PostbackResult;
   httpStatus: number;
@@ -81,9 +83,10 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS postbacks (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   received_at TEXT NOT NULL,
+  body_bytes INTEGER NOT NULL,
   transaction_id TEXT,
   user_id TEXT,
-  raw_json TEXT NOT NULL,
+  raw_json TEXT,
   signature_check TEXT NOT NULL,
   result TEXT NOT NULL,
   http_status INTEGER NOT NULL
@@ -137,14 +140,15 @@ export class Ledger {
     this.db
       .prepare(
         `INSERT INTO postbacks
-          (received_at, transaction_id, user_id, raw_json, signature_check, result, http_status)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          (received_at, body_bytes, transaction_id, user_id, raw_json, signature_check, result, http_status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         this.now().toISOString(),
+        input.bodyBytes,
         input.transactionId,
         input.userId,
-        JSON.stringify(input.raw),
+        input.raw === null ? null : JSON.stringify(input.raw),
         input.signatureCheck,
         input.result,
         input.httpStatus,
@@ -154,15 +158,16 @@ export class Ledger {
   recentPostbacks(limit: number): PostbackLogRow[] {
     const rows = this.db
       .prepare(
-        `SELECT id, received_at, transaction_id, user_id, raw_json, signature_check, result, http_status
+        `SELECT id, received_at, body_bytes, transaction_id, user_id, raw_json, signature_check, result, http_status
          FROM postbacks ORDER BY id DESC LIMIT ?`,
       )
       .all(limit) as Array<{
       id: number;
       received_at: string;
+      body_bytes: number;
       transaction_id: string | null;
       user_id: string | null;
-      raw_json: string;
+      raw_json: string | null;
       signature_check: string;
       result: PostbackResult;
       http_status: number;
@@ -170,9 +175,13 @@ export class Ledger {
     return rows.map((r) => ({
       id: r.id,
       receivedAt: r.received_at,
+      bodyBytes: r.body_bytes,
       transactionId: r.transaction_id,
       userId: r.user_id,
-      raw: JSON.parse(r.raw_json) as Record<string, string>,
+      raw:
+        r.raw_json === null
+          ? null
+          : (JSON.parse(r.raw_json) as Record<string, string>),
       signatureCheck: r.signature_check,
       result: r.result,
       httpStatus: r.http_status,
