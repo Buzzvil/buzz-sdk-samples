@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
             WindowInsetsCompat.CONSUMED
         }
         wallet = Wallet(this)
+        binding.accountText.text = getString(R.string.game_account, GameAccount.userId(this))
 
         binding.openHubButton.setOnClickListener { withBuzzvilLogin { BuzzBenefitHub.show(this) } }
         binding.claimButton.setOnClickListener { claimPendingRewards() }

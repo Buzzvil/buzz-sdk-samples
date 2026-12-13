@@ -12,6 +12,7 @@
     <string name="login_done">버즈빌 로그인: 완료</string>
     <string name="login_waiting">버즈빌 로그인: 아직 안 됨(허브를 열 때 다시 시도합니다)</string>
     <string name="login_failed">버즈빌 로그인에 실패했습니다. 앱 id와 네트워크를 확인해 주세요</string>
+    <string name="game_account">게임 계정 id: %1$s</string>
     <string name="server_checking">매체 서버: 확인 중</string>
     <string name="server_connected">매체 서버: 연결됨</string>
     <string name="server_unreachable">매체 서버에 연결하지 못했습니다(%1$s)</string>
