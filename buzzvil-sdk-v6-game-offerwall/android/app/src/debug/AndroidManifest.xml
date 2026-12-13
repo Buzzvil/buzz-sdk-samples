@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 디버그 빌드에서만 http 로컬 서버(에뮬레이터의 http://10.0.2.2:8080)에 붙을 수 있게 한다. 배포판은 https만 쓴다. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:usesCleartextTraffic="true" />
+</manifest>
