@@ -1,11 +1,7 @@
 /*
- * HTTP 경로.
- *
- * - POST /postback: 버즈빌 포스트백(application/x-www-form-urlencoded).
- * - GET /api/users/:id/inbox, POST /api/users/:id/inbox/claim: 앱이 적립함을 보고 가져간다.
- *   이 샘플은 사용자 인증을 넣지 않았다. 실제 서비스는 게임 로그인 세션으로 :id가 요청한 본인인지 확인해야 한다(README "한계").
- * - GET /admin/postbacks: ADMIN_TOKEN이 있을 때만 열린다. Authorization: Bearer <토큰>.
- * - GET /healthz: 상태 확인.
+ * HTTP 경로. 경로마다 요청·응답 모양은 README "실행하기"에 있다.
+ * 적립함 경로에는 사용자 인증이 없다. 실제 서비스는 게임 로그인 세션으로 :id가 요청한 본인인지 확인해야 한다
+ * (README "샘플이 하지 않는 것").
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { type Context, Hono } from "hono";
@@ -14,6 +10,7 @@ import type { Config } from "./config.js";
 import type { Ledger } from "./db.js";
 import type { Logger } from "./logger.js";
 import { handlePostback } from "./postback.js";
+import { isValidUserId } from "./user-id.js";
 
 const KIB = 1024;
 const POSTBACK_MAX_BYTES = 16 * KIB;
@@ -21,7 +18,6 @@ const CLAIM_MAX_BYTES = 8 * KIB;
 const CLAIM_MAX_IDS = 100;
 const ADMIN_DEFAULT_LIMIT = 20;
 const ADMIN_MAX_LIMIT = 200;
-const USER_ID_PATTERN = /^[A-Za-z0-9._:@-]{1,255}$/;
 
 export type AppDeps = {
   config: Config;
@@ -91,7 +87,7 @@ export function createApp({ config, ledger, logger }: AppDeps): Hono {
 
   const users = new Hono();
   users.use("/:id/*", async (c, next) => {
-    if (!USER_ID_PATTERN.test(c.req.param("id") ?? "")) {
+    if (!isValidUserId(c.req.param("id") ?? "")) {
       return c.json({ error: "invalid_user_id" }, 400);
     }
     await next();

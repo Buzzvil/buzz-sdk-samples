@@ -88,24 +88,50 @@ describe("적립함", () => {
     expect(res.status).toBe(400);
   });
 
-  it("허용하지 않은 글자가 든 사용자 id는 400을 돌려준다", async () => {
+  it("256자인 사용자 id는 400을 돌려준다", async () => {
+    const { app } = setup();
+
+    const res = await app.request(`/api/users/${"a".repeat(256)}/inbox`);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_user_id" });
+  });
+
+  it("255자인 한글 사용자 id는 바이트가 255를 넘어도 받는다", async () => {
     const { app } = setup();
 
     const res = await app.request(
-      `/api/users/${encodeURIComponent("a b")}/inbox`,
+      `/api/users/${encodeURIComponent("가".repeat(255))}/inbox`,
     );
 
-    expect(res.status).toBe(400);
+    expect(res.status).toBe(200);
   });
 
-  it("':'가 든 사용자 id도 자기 적립함을 받아 간다", async () => {
-    const { app } = setup();
-    const userId = "kakao:12345";
-    await sendSignedPostback(app, { user_id: userId });
+  it.each([
+    ["':'", "kakao:12345"],
+    ["'+'와 공백", "player+1 two"],
+    ["'/'", "guild/42"],
+    ["한글", "용사김철수"],
+    ["'%'", "100%win"],
+    ["'.'", "a.b..c"],
+  ])(
+    "%s가 든 사용자 id도 포스트백으로 적립한 보상을 적립함에서 보고 가져간다",
+    async (_label, userId) => {
+      const { app } = setup();
+      const postback = await sendSignedPostback(app, { user_id: userId });
 
-    const res = await claim(app, encodeURIComponent(userId), [1]);
+      const inbox = await app.request(
+        `/api/users/${encodeURIComponent(userId)}/inbox`,
+      );
+      const claimed = await claim(app, encodeURIComponent(userId), [1]);
 
-    const body = (await res.json()) as { claimed: { amount: number }[] };
-    expect(body.claimed.map((i) => i.amount)).toEqual([3]);
-  });
+      expect(postback.status).toBe(200);
+      const inboxBody = (await inbox.json()) as { items: { id: number }[] };
+      expect(inboxBody.items.map((i) => i.id)).toEqual([1]);
+      const claimedBody = (await claimed.json()) as {
+        claimed: { amount: number }[];
+      };
+      expect(claimedBody.claimed.map((i) => i.amount)).toEqual([3]);
+    },
+  );
 });

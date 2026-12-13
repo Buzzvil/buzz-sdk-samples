@@ -1,16 +1,16 @@
 /*
  * 매체 서버(이 저장소의 server/)의 적립함 API를 부른다.
- * 샘플이라 사용자 인증 헤더를 붙이지 않는다. 실제 게임은 로그인 세션 토큰을 함께 보내야 한다(README "한계").
+ * 샘플이라 사용자 인증 헤더를 붙이지 않는다. 실제 게임은 로그인 세션 토큰을 함께 보내야 한다(README "샘플이 하지 않는 것").
  */
 package com.buzzvil.sample.gameofferwall
 
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 enum class GameCurrency(val serverName: String) {
     FUEL("fuel"),
@@ -37,8 +37,7 @@ class RewardServer(private val baseUrl: String) {
         return parseItems(JSONObject(body).getJSONArray("claimed"))
     }
 
-    private fun userPath(userId: String): String =
-        "/api/users/${URLEncoder.encode(userId, "UTF-8")}"
+    private fun userPath(userId: String): String = "/api/users/${Uri.encode(userId)}"
 
     private fun parseItems(array: JSONArray): List<RewardItem> =
         (0 until array.length()).mapNotNull { index ->

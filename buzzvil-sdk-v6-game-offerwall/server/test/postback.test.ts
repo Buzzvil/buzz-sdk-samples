@@ -200,6 +200,26 @@ describe("포스트백 적립", () => {
     expect(ledger.inbox(USER_ID).map((i) => i.amount)).toEqual([10]);
   });
 
+  it("서명이 맞아도 user_id가 255자를 넘으면 400으로 거절한다", async () => {
+    const { app } = setup();
+
+    const res = await sendSignedPostback(app, { user_id: "a".repeat(256) });
+
+    expect(res.status).toBe(400);
+  });
+
+  it.each([["."], [".."]])(
+    "user_id가 '%s'이면 적립함 주소로 꺼낼 수 없으므로 서명이 맞아도 400으로 거절한다",
+    async (userId) => {
+      const { app, ledger } = setup();
+
+      const res = await sendSignedPostback(app, { user_id: userId });
+
+      expect(res.status).toBe(400);
+      expect(ledger.inbox(userId)).toEqual([]);
+    },
+  );
+
   it("필수 필드 transaction_id가 없으면 400을 돌려준다", async () => {
     const { app } = setup();
     const { transaction_id: _omitted, ...p } = postbackParams();

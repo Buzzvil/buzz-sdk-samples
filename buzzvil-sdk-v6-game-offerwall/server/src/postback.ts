@@ -18,6 +18,7 @@ import {
   type SignedFields,
   verifySignature,
 } from "./signature.js";
+import { isValidUserId } from "./user-id.js";
 
 const REQUIRED_FIELDS = [...SIGNED_FIELDS, "unit_id"] as const;
 
@@ -113,6 +114,14 @@ export function handlePostback(
       status: 403,
       result: "rejected_signature",
     });
+  }
+
+  if (!isValidUserId(signed.user_id)) {
+    return finish(
+      signatureCheck,
+      { status: 400, result: "bad_request" },
+      { invalid: "user_id" },
+    );
   }
 
   const amount = parsePositiveCount(signed.currency_count);
