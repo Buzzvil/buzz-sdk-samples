@@ -18,6 +18,12 @@ describe("서명 확인", () => {
     expect(signaturePayload(fields)).toBe("tx-0001:user-1:0:1765594800:1002:5");
   });
 
+  it("Python hmac.new(key, msg, sha256).hexdigest()로 따로 만든 서명을 맞다고 본다", () => {
+    const fromPython =
+      "6fe62356043935b0f9a7b1d39d8160909a1cdceac498ad86dcb354a22dfa2025";
+    expect(verifySignature(KEY, fields, fromPython)).toBe("ok");
+  });
+
   it("같은 키로 만든 hex 서명은 맞다고 본다", () => {
     expect(verifySignature(KEY, fields, signWith(KEY, fields))).toBe("ok");
   });

@@ -6,8 +6,8 @@
  * 키는 받은 글자 그대로 쓴다.
  *
  * 서명할 글은 값을 ":"로 잇기만 하므로, 값 안에 ":"가 있으면 같은 글을 다른 값 묶음으로 나눌 수 있다.
- * 예: 서명된 "T:alice:1:E:gem:1"을 transaction_id "T:alice", user_id "1", point "E", event_at ""로 보내도
- * 같은 글이 되어 서명이 맞고, 다른 사용자에게 새 거래로 적립된다.
+ * 예: user_id "evil:alice"로 서명된 "T1:evil:alice:1:E:gem:1"을 transaction_id "T1:evil", user_id "alice"로
+ * 보내도 같은 글이 되어 서명이 맞고, alice에게 새 거래로 적립된다.
  * user_id를 뺀 다섯 값에 ":"가 없으면 transaction_id는 첫 조각, 뒤 네 값은 마지막 네 조각으로 정해지고
  * 그 사이가 모두 user_id라 글을 나누는 방법이 하나뿐이다. 그래서 ":"는 user_id에만 허용하고
  * 나머지 값에 있으면 서명과 상관없이 거절한다. user_id 형식은 매체마다 달라 ":"가 들어갈 수 있다.

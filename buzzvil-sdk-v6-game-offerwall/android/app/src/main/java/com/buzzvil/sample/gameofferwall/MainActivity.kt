@@ -77,6 +77,10 @@ class MainActivity : AppCompatActivity() {
             action()
             return
         }
+        if (!BuzzvilSdk.isInitialized) {
+            toast(getString(R.string.sdk_initializing))
+            return
+        }
         (application as GameOfferwallApp).loginBuzzvil { succeeded ->
             runOnUiThread {
                 if (succeeded) action() else toast(getString(R.string.login_failed))
