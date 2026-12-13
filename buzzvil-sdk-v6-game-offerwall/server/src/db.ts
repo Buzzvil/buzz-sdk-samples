@@ -4,7 +4,9 @@
  * - postbacks: 받은 포스트백과 처리 결과. 연동 확인용.
  *   서명을 확인한 포스트백만 원문(서명 c는 뺀다)을 남기고, 나머지는 결과·시각·본문 크기만 남긴다.
  * - credits: 적립 한 건 = 포스트백 한 건. transaction_id UNIQUE가 같은 포스트백의 두 번 적립을 막는다.
- *   claimed_at이 비어 있으면 앱이 아직 가져가지 않은 항목(적립함)이다.
+ *   claim_id가 비어 있으면 앱이 아직 가져가지 않은 항목(적립함)이다.
+ * - claims: 앱이 보낸 claim 요청 하나. 앱이 claim_id를 만들어 보내고, 같은 claim_id로 다시 오면
+ *   그때 가져간 항목을 그대로 다시 돌려준다. 응답을 받기 전에 앱이 꺼져도 다시 물어 지급을 마칠 수 있다.
  * 시각은 ISO 8601 UTC 문자열로 둔다. event_at은 버즈빌이 보낸 값(UNIX 초)을 그대로 둔다.
  */
 import { mkdirSync } from "node:fs";
@@ -57,6 +59,10 @@ export type InboxItem = {
   creditedAt: string;
 };
 
+export type ClaimResult =
+  | { ok: true; items: InboxItem[] }
+  | { ok: false; reason: "claim_id_in_use" };
+
 type InboxRow = {
   id: number;
   currency: GameCurrency;
@@ -92,6 +98,12 @@ CREATE TABLE IF NOT EXISTS postbacks (
   http_status INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS claims (
+  claim_id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  claimed_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS credits (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   transaction_id TEXT NOT NULL UNIQUE,
@@ -103,9 +115,10 @@ CREATE TABLE IF NOT EXISTS credits (
   unit_id TEXT NOT NULL,
   event_at TEXT NOT NULL,
   credited_at TEXT NOT NULL,
-  claimed_at TEXT
+  claim_id TEXT REFERENCES claims(claim_id)
 );
-CREATE INDEX IF NOT EXISTS idx_credits_user_unclaimed ON credits(user_id, claimed_at);
+CREATE INDEX IF NOT EXISTS idx_credits_user_claim ON credits(user_id, claim_id);
+CREATE INDEX IF NOT EXISTS idx_credits_claim ON credits(claim_id);
 `;
 
 type Clock = () => Date;
@@ -214,32 +227,52 @@ export class Ledger {
     const rows = this.db
       .prepare(
         `SELECT ${INBOX_COLUMNS}
-         FROM credits WHERE user_id = ? AND claimed_at IS NULL ORDER BY id`,
+         FROM credits WHERE user_id = ? AND claim_id IS NULL ORDER BY id`,
       )
       .all(userId) as InboxRow[];
     return rows.map(toInboxItem);
   }
 
-  claimUnclaimed(userId: string, ids: number[]): InboxItem[] {
-    if (ids.length === 0) return [];
-    const claimedAt = this.now().toISOString();
-    const stmt = this.db.prepare(
-      `UPDATE credits SET claimed_at = ?
-       WHERE id = ? AND user_id = ? AND claimed_at IS NULL
-       RETURNING ${INBOX_COLUMNS}`,
-    );
-    const claimed: InboxItem[] = [];
+  claim(userId: string, claimId: string, ids: number[]): ClaimResult {
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      for (const id of ids) {
-        const row = stmt.get(claimedAt, id, userId) as InboxRow | undefined;
-        if (row !== undefined) claimed.push(toInboxItem(row));
-      }
+      const result = this.claimInTransaction(userId, claimId, ids);
       this.db.exec("COMMIT");
+      return result;
     } catch (err) {
       this.db.exec("ROLLBACK");
       throw err;
     }
-    return claimed;
+  }
+
+  private claimInTransaction(
+    userId: string,
+    claimId: string,
+    ids: number[],
+  ): ClaimResult {
+    const existing = this.db
+      .prepare("SELECT user_id FROM claims WHERE claim_id = ?")
+      .get(claimId) as { user_id: string } | undefined;
+    if (existing !== undefined && existing.user_id !== userId) {
+      return { ok: false, reason: "claim_id_in_use" };
+    }
+    if (existing === undefined) {
+      this.db
+        .prepare(
+          "INSERT INTO claims (claim_id, user_id, claimed_at) VALUES (?, ?, ?)",
+        )
+        .run(claimId, userId, this.now().toISOString());
+      const take = this.db.prepare(
+        `UPDATE credits SET claim_id = ?
+         WHERE id = ? AND user_id = ? AND claim_id IS NULL`,
+      );
+      for (const id of ids) take.run(claimId, id, userId);
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT ${INBOX_COLUMNS} FROM credits WHERE claim_id = ? ORDER BY id`,
+      )
+      .all(claimId) as InboxRow[];
+    return { ok: true, items: rows.map(toInboxItem) };
   }
 }

@@ -16,4 +16,7 @@
     <string name="server_checking">매체 서버: 확인 중</string>
     <string name="server_connected">매체 서버: 연결됨</string>
     <string name="server_unreachable">매체 서버에 연결하지 못했습니다(%1$s)</string>
+    <string name="server_rejected">매체 서버가 요청을 거절했습니다(%1$d)</string>
+    <string name="server_rejected_with_error">매체 서버가 요청을 거절했습니다(%1$d %2$s)</string>
+    <string name="claim_save_failed">보상 요청을 기기에 저장하지 못했습니다. 저장 공간을 확인하고 다시 눌러 주세요</string>
 </resources>

@@ -31,9 +31,12 @@ class RewardServer(private val baseUrl: String) {
         return parseItems(JSONObject(body).getJSONArray("items"))
     }
 
-    suspend fun claim(userId: String, ids: List<Long>): List<RewardItem> {
-        val requestBody = JSONObject().put("ids", JSONArray(ids)).toString()
-        val body = request("POST", "${userPath(userId)}/inbox/claim", requestBody)
+    suspend fun claim(claim: PendingClaim): List<RewardItem> {
+        val requestBody = JSONObject()
+            .put("claimId", claim.claimId)
+            .put("ids", JSONArray(claim.ids))
+            .toString()
+        val body = request("POST", "${userPath(claim.userId)}/inbox/claim", requestBody)
         return parseItems(JSONObject(body).getJSONArray("claimed"))
     }
 
@@ -64,16 +67,22 @@ class RewardServer(private val baseUrl: String) {
                     connection.outputStream.use { it.write(requestBody.toByteArray()) }
                 }
                 val status = connection.responseCode
-                if (status !in 200..299) throw RewardServerException(status)
+                if (status !in 200..299) throw RewardServerException(status, errorCode(connection))
                 connection.inputStream.bufferedReader().use { it.readText() }
             } finally {
                 connection.disconnect()
             }
         }
 
+    private fun errorCode(connection: HttpURLConnection): String =
+        runCatching {
+            val body = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            JSONObject(body).optString("error")
+        }.getOrDefault("")
+
     private companion object {
         const val TIMEOUT_MILLIS = 10_000
     }
 }
 
-class RewardServerException(val status: Int) : Exception("매체 서버 응답 $status")
+class RewardServerException(val status: Int, val error: String) : Exception("매체 서버 응답 $status $error")

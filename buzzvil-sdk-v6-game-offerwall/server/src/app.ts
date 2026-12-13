@@ -2,6 +2,8 @@
  * HTTP 경로. 경로마다 요청·응답 모양은 README "실행하기"에 있다.
  * 적립함 경로에는 사용자 인증이 없다. 실제 서비스는 게임 로그인 세션으로 :id가 요청한 본인인지 확인해야 한다
  * (README "샘플이 하지 않는 것").
+ * 400 응답의 error 값(invalid_user_id, invalid_json, invalid_claim_request)은 다시 보내도 결과가 같은 오류라
+ * 앱이 이 값을 보고 저장해 둔 claim을 지운다. 값을 바꾸면 앱의 ClaimPolicy도 함께 바꾼다.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { type Context, Hono } from "hono";
@@ -16,6 +18,7 @@ const KIB = 1024;
 const POSTBACK_MAX_BYTES = 16 * KIB;
 const CLAIM_MAX_BYTES = 8 * KIB;
 const CLAIM_MAX_IDS = 100;
+const CLAIM_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const ADMIN_DEFAULT_LIMIT = 20;
 const ADMIN_MAX_LIMIT = 200;
 
@@ -24,6 +27,8 @@ export type AppDeps = {
   ledger: Ledger;
   logger: Logger;
 };
+
+type ClaimRequest = { claimId: string; ids: number[] };
 
 function tooLarge(c: Context) {
   return c.json({ error: "payload_too_large" }, 413);
@@ -35,11 +40,15 @@ function sameSecret(given: string, expected: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-function isClaimIds(value: unknown): value is number[] {
+function isClaimRequest(value: unknown): value is ClaimRequest {
+  if (typeof value !== "object" || value === null) return false;
+  const { claimId, ids } = value as Record<string, unknown>;
   return (
-    Array.isArray(value) &&
-    value.length <= CLAIM_MAX_IDS &&
-    value.every((v) => Number.isSafeInteger(v) && v > 0)
+    typeof claimId === "string" &&
+    CLAIM_ID_PATTERN.test(claimId) &&
+    Array.isArray(ids) &&
+    ids.length <= CLAIM_MAX_IDS &&
+    ids.every((v) => Number.isSafeInteger(v) && v > 0)
   );
 }
 
@@ -107,14 +116,12 @@ export function createApp({ config, ledger, logger }: AppDeps): Hono {
       } catch {
         return c.json({ error: "invalid_json" }, 400);
       }
-      const ids = (body as { ids?: unknown } | null)?.ids;
-      if (!isClaimIds(ids)) {
-        return c.json(
-          { error: "ids는 양의 정수 배열(최대 100개)이어야 합니다" },
-          400,
-        );
+      if (!isClaimRequest(body)) {
+        return c.json({ error: "invalid_claim_request" }, 400);
       }
-      return c.json({ claimed: ledger.claimUnclaimed(c.req.param("id"), ids) });
+      const result = ledger.claim(c.req.param("id"), body.claimId, body.ids);
+      if (!result.ok) return c.json({ error: result.reason }, 409);
+      return c.json({ claimed: result.items });
     },
   );
   app.route("/api/users", users);
