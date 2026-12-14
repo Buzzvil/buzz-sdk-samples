@@ -168,6 +168,17 @@ describe("적립함", () => {
     expect(reusedByOther).toEqual({ ok: true, items: [] });
   });
 
+  it("NUL 문자가 든 계정 id도 자기 claimId로 다시 물으면 같은 항목을 돌려준다", async () => {
+    const { app, ledger } = setup();
+    const userId = "player\u0000one";
+    await sendSignedPostback(app, { user_id: userId });
+
+    ledger.claim(userId, CLAIM_ID, [1]);
+    const retried = ledger.claim(userId, CLAIM_ID, [1]);
+
+    expect(retried).toMatchObject({ ok: true, items: [{ id: 1 }] });
+  });
+
   it("ids가 양의 정수 배열이 아니면 400을 돌려준다", async () => {
     const { app } = setup();
 

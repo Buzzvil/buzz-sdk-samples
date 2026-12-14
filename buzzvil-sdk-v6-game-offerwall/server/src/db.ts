@@ -7,6 +7,8 @@
  *   claim_id가 비어 있으면 앱이 아직 가져가지 않은 항목(적립함)이다.
  * - claims: 앱이 보낸 claim 요청 하나. 앱이 claim_id를 만들어 보내고, 같은 claim_id로 다시 오면
  *   그때 가져간 항목을 그대로 다시 돌려준다. 응답을 받기 전에 앱이 꺼져도 다시 물어 지급을 마칠 수 있다.
+ *   claim_id의 주인은 SQL 안에서 비교한다. Node 22의 node:sqlite는 TEXT를 읽을 때 NUL 문자에서 잘라,
+ *   읽어 온 user_id를 JS에서 비교하면 NUL이 든 계정 id가 자기 claim을 다시 묻지 못한다.
  * 시각은 ISO 8601 UTC 문자열로 둔다. event_at은 버즈빌이 보낸 값(UNIX 초)을 그대로 둔다.
  */
 import { mkdirSync } from "node:fs";
@@ -251,9 +253,9 @@ export class Ledger {
     ids: number[],
   ): ClaimResult {
     const existing = this.db
-      .prepare("SELECT user_id FROM claims WHERE claim_id = ?")
-      .get(claimId) as { user_id: string } | undefined;
-    if (existing !== undefined && existing.user_id !== userId) {
+      .prepare("SELECT user_id = ? AS same_user FROM claims WHERE claim_id = ?")
+      .get(userId, claimId) as { same_user: number } | undefined;
+    if (existing !== undefined && existing.same_user !== 1) {
       return { ok: false, reason: "claim_id_in_use" };
     }
     if (existing === undefined) {
