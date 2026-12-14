@@ -2,7 +2,8 @@
  * 환경 변수에서 서버 설정을 읽는다.
  *
  * 비밀 값(POSTBACK_HMAC_KEYS의 키, ADMIN_TOKEN)은 있는지 여부만 로그에 남기고 값은 어디에도 찍지 않는다.
- * POSTBACK_HMAC_KEYS는 유닛 id → HMAC 키 표다. 버즈빌은 HMAC 키를 유닛마다 정하므로 유닛마다 받고,
+ * JSON 오류 메시지는 입력 일부를 보여 주므로, 설정 JSON을 읽다 실패하면 원문 없는 메시지로 바꿔 던진다.
+ * POSTBACK_HMAC_KEYS는 유닛 id → HMAC 키 표다. 버즈빌은 HMAC 키를 유닛마다 정하므로 키를 유닛마다 받고,
  * 표에 있는 유닛만 포스트백을 받는다.
  * POSTBACK_HMAC_KEYS와 CURRENCY_MAP은 기본값이 비어 있다. 설정하지 않으면 포스트백을 적립하지 않고 거절해,
  * 설정을 빠뜨린 채 띄워도 아무 유닛·재화나 적립되지 않게 한다.
@@ -44,9 +45,14 @@ function parseJsonObject<T>(
   valueRule: string,
 ): Record<string, T> {
   if (raw === undefined || raw.trim() === "") return {};
-  const parsed: unknown = JSON.parse(raw);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`${name} 값이 JSON이 아닙니다`);
+  }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new Error(`${name}은 JSON 객체여야 합니다`);
+    throw new Error(`${name} 값은 JSON 객체여야 합니다`);
   }
   const entries: [string, T][] = [];
   for (const [key, value] of Object.entries(parsed)) {
@@ -76,6 +82,10 @@ export function parseHmacKeys(raw: string | undefined): Record<string, string> {
     (value): value is string => typeof value === "string",
     "문자열이어야",
   );
+}
+
+export function unitsWithoutKey(keys: Record<string, string>): string[] {
+  return Object.keys(keys).filter((unitId) => keys[unitId] === "");
 }
 
 export function ownValueOf<T>(

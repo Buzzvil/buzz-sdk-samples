@@ -20,12 +20,14 @@ describe("CURRENCY_MAP 읽기", () => {
   });
 
   it("JSON이 아니면 시작을 멈추도록 오류를 낸다", () => {
-    expect(() => parseCurrencyMap("heart=fuel")).toThrow(SyntaxError);
+    expect(() => parseCurrencyMap("heart=fuel")).toThrow(
+      "CURRENCY_MAP 값이 JSON이 아닙니다",
+    );
   });
 
   it("JSON 배열이면 오류를 낸다", () => {
     expect(() => parseCurrencyMap('["fuel"]')).toThrow(
-      "CURRENCY_MAP은 JSON 객체여야 합니다",
+      "CURRENCY_MAP 값은 JSON 객체여야 합니다",
     );
   });
 
@@ -78,8 +80,15 @@ describe("POSTBACK_HMAC_KEYS 읽기", () => {
     ).toEqual({ "100000000000001": "key-a", "100000000000002": "key-b" });
   });
 
-  it("비어 있으면 빈 표가 되어 모든 유닛을 거절한다", () => {
+  it("비어 있으면 빈 표가 된다", () => {
     expect(parseHmacKeys(undefined)).toEqual({});
+  });
+
+  it("JSON이 아니면 키 원문을 오류 메시지에 넣지 않는다", () => {
+    const read = () => parseHmacKeys('{"100000000000001":fake-secret-abc}');
+
+    expect(read).toThrow("POSTBACK_HMAC_KEYS 값이 JSON이 아닙니다");
+    expect(read).not.toThrow(/fake-secret/);
   });
 
   it("키가 문자열이 아니면 어느 유닛인지 알려 주는 오류를 낸다", () => {

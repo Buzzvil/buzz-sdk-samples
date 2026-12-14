@@ -4,7 +4,7 @@
  */
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, unitsWithoutKey } from "./config.js";
 import { Ledger } from "./db.js";
 import { createLogger } from "./logger.js";
 
@@ -14,19 +14,23 @@ const ledger = new Ledger(config.dbPath);
 const app = createApp({ config, ledger, logger });
 
 const unitIds = Object.keys(config.postbackHmacKeys);
-const unitsWithoutKey = unitIds.filter(
-  (unitId) => config.postbackHmacKeys[unitId] === "",
-);
 const missingSettings = [
   unitIds.length === 0 && "POSTBACK_HMAC_KEYS",
   Object.keys(config.currencyMap).length === 0 && "CURRENCY_MAP",
 ].filter((name): name is string => typeof name === "string");
-if (missingSettings.length > 0 || unitsWithoutKey.length > 0) {
+if (missingSettings.length > 0) {
   logger.warn({
     event: "startup",
     message: "설정이 비어 있어 포스트백을 적립하지 못합니다",
     missingSettings,
-    unitsWithoutKey,
+  });
+}
+const keylessUnits = unitsWithoutKey(config.postbackHmacKeys);
+if (keylessUnits.length > 0) {
+  logger.warn({
+    event: "startup",
+    message: "HMAC 키가 빈 유닛의 포스트백은 503으로 돌려줍니다",
+    unitsWithoutKey: keylessUnits,
   });
 }
 
