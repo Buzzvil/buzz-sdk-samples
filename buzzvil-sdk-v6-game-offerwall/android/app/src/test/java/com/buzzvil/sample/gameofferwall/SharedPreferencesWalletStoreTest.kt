@@ -68,4 +68,19 @@ class SharedPreferencesWalletStoreTest {
         assertEquals(0L, wallet.balance(GameCurrency.GEM))
         assertEquals(claim, wallet.pendingClaim())
     }
+
+    @Test
+    fun `저장에 실패한 지급은 디스크가 돌아온 뒤 다시 지급하면 한 번 더해진다`() {
+        val claim = wallet.startClaim("user:1", listOf(3L))!!
+        val items = listOf(RewardItem(3L, GameCurrency.GEM, 5, title = ""))
+        prefs.diskWriteFails = true
+        wallet.grant(claim.claimId, items)
+        prefs.diskWriteFails = false
+
+        val result = wallet.grant(claim.claimId, items)
+
+        assertEquals(GrantResult.GRANTED, result)
+        assertEquals(5L, wallet.balance(GameCurrency.GEM))
+        assertNull(wallet.pendingClaim())
+    }
 }

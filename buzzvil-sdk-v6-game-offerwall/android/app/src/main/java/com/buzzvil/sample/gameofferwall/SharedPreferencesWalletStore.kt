@@ -1,7 +1,7 @@
 /*
  * Android SharedPreferences의 commit()은 메모리 값을 먼저 바꾼 뒤 디스크에 쓴다. 디스크 쓰기에 실패해 false를
  * 돌려줘도 메모리에는 새 값이 남아, 저장하지 못한 claim을 다음 버튼 입력이 서버로 보낼 수 있다.
- * 그래서 실패하면 바꾸려던 키를 원래 값으로 되돌려 WalletStore.commit의 "false면 아무것도 바뀌지 않음"을 지킨다.
+ * 그래서 실패하면 바꾸려던 키를 원래 값으로 되돌려 WalletStore.commit의 약속을 지킨다.
  */
 package com.buzzvil.sample.gameofferwall
 

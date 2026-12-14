@@ -22,6 +22,7 @@ import java.util.UUID
 interface WalletStore {
     fun getString(key: String): String?
     fun getLong(key: String): Long
+    /** 모두 저장하면 true. false면 아무 키도 바뀌지 않아야 한다(Wallet이 대기 claim을 보낼지 이것으로 정한다). */
     fun commit(strings: Map<String, String?>, longs: Map<String, Long>): Boolean
 }
 
