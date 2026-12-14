@@ -6,11 +6,12 @@
  * - 이미 적립한 transaction_id가 다시 오면 적립하지 않고 200을 돌려준다.
  * - 대응표에 없는 currency_id, MAX_CURRENCY_COUNT를 넘는 개수는 422로 돌려준다.
  *   설정을 고쳐 다시 띄우면 다음 재시도 때 적립된다.
- * - HMAC 키가 비어 있으면 503으로 돌려준다. 키를 넣은 뒤 재시도 때 적립된다.
+ * - POSTBACK_HMAC_KEYS에 없는 유닛은 403으로 거절한다. 표에 있지만 키가 비어 있으면 503으로 돌려준다.
+ *   키를 넣은 뒤 재시도 때 적립된다.
  * 적립할 값은 모두 서명으로 확인한 필드(user_id, currency_id, currency_count)에서만 가져온다.
  * 서명을 확인하지 못한 요청은 누구나 보낼 수 있어, 로그와 DB 모두 받은 값 없이 결과·본문 크기만 남긴다.
  */
-import { type Config, gameCurrencyOf } from "./config.js";
+import { type Config, ownValueOf } from "./config.js";
 import type { Ledger, PostbackResult } from "./db.js";
 import type { Logger } from "./logger.js";
 import {
@@ -31,7 +32,7 @@ export type PostbackOutcome = {
 
 export type PostbackConfig = Pick<
   Config,
-  "postbackHmacKey" | "allowedUnitIds" | "currencyMap" | "maxCurrencyCount"
+  "postbackHmacKeys" | "currencyMap" | "maxCurrencyCount"
 >;
 
 export type PostbackRequest = {
@@ -97,18 +98,19 @@ export function handlePostback(
     );
   }
 
-  if (!config.allowedUnitIds.includes(raw.unit_id ?? "")) {
+  const hmacKey = ownValueOf(config.postbackHmacKeys, raw.unit_id ?? "");
+  if (hmacKey === undefined) {
     return finish("not_checked", { status: 403, result: "rejected_unit" });
   }
 
-  if (config.postbackHmacKey === "") {
+  if (hmacKey === "") {
     return finish("no_key", { status: 503, result: "rejected_no_key" });
   }
 
   const signed = Object.fromEntries(
     SIGNED_FIELDS.map((name) => [name, raw[name] ?? ""]),
   ) as SignedFields;
-  const signatureCheck = verifySignature(config.postbackHmacKey, signed, c);
+  const signatureCheck = verifySignature(hmacKey, signed, c);
   if (signatureCheck !== "ok") {
     return finish(signatureCheck, {
       status: 403,
@@ -140,7 +142,7 @@ export function handlePostback(
     );
   }
 
-  const currency = gameCurrencyOf(config.currencyMap, signed.currency_id);
+  const currency = ownValueOf(config.currencyMap, signed.currency_id);
   if (currency === undefined) {
     return finish(signatureCheck, { status: 422, result: "unknown_currency" });
   }

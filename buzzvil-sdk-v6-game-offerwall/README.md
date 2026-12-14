@@ -16,11 +16,10 @@
 | 받을 것 | 쓰는 곳 |
 | --- | --- |
 | 앱 id | Android 앱의 `buzzvilAppId` |
-| 오퍼월 유닛 id | 서버의 `ALLOWED_UNIT_IDS` |
+| 오퍼월 유닛 id와 유닛별 포스트백 HMAC 키 | 서버의 `POSTBACK_HMAC_KEYS`. 키는 서버에만 둡니다 |
 | 재화별 `currency_id` 값 | 서버의 `CURRENCY_MAP` |
-| 포스트백 HMAC 키 | 서버의 `POSTBACK_HMAC_KEY`. 서버에만 둡니다 |
 
-HMAC 키는 유닛마다 따로 정해집니다. 이 샘플은 받는 유닛이 모두 같은 키를 쓴다고 보고 키를 하나만 둡니다. Android·iOS처럼 유닛을 여럿 받으면 키가 같은지 매니저와 확인하고, 다르면 포스트백의 `unit_id`로 키를 골라 서명을 확인하도록 바꾸세요. `unit_id`는 서명에 들어가지 않으므로 키를 고르는 데만 쓰고, 지급할 값을 정하는 데는 쓰지 않습니다.
+HMAC 키는 유닛마다 따로 정해집니다. 그래서 서버는 포스트백의 `unit_id`로 그 유닛의 키를 골라 서명을 확인합니다. Android·iOS처럼 유닛을 여럿 받으면 유닛마다 키를 넣고, 키가 같으면 같은 키를 여러 번 적으면 됩니다. `unit_id`는 서명에 들어가지 않으므로 키를 고르는 데만 쓰고, 지급할 값을 정하는 데는 쓰지 않습니다.
 
 ## 매체가 버즈빌에 먼저 알려 줄 것
 
@@ -123,13 +122,13 @@ Kotlin 코루틴을 쓴다면 `catch (e: Exception)`이 화면 종료로 생긴 
 | 새로 적립 | 200 `OK` | |
 | 이미 적립한 `transaction_id` | 200 `OK` | 이미 지급했으므로 성공으로 알립니다. 409를 써도 됩니다 |
 | 필수 필드 없음, 개수가 양의 정수가 아님, `user_id`가 255자를 넘거나 `.`·`..`임 | 400 `bad_request` | |
-| 허용하지 않은 유닛 | 403 `rejected_unit` | |
+| `POSTBACK_HMAC_KEYS`에 없는 유닛 | 403 `rejected_unit` | |
 | 서명 없음, 형식이 틀림, 값이 맞지 않음 | 403 `rejected_signature` | |
 | `user_id`를 뺀 서명 값에 `:`가 있음 | 403 `rejected_signature` | 서명이 맞아도 거절합니다. 까닭은 "보안 체크리스트"의 `:` 항목을 보세요. `/admin/postbacks`에는 `ambiguous_field`로 남습니다 |
 | 본문이 16KiB를 넘음 | 413 | |
 | `CURRENCY_MAP`에 없는 `currency_id` | 422 `unknown_currency` | 설정을 고쳐 서버를 다시 시작하면 다음 재시도 때 적립됩니다 |
 | 개수가 `MAX_CURRENCY_COUNT`(포스트백 한 건 기준, 기본 1,000,000)를 넘음 | 422 `count_over_limit` | 정상 포스트백이면 상한을 올려 다시 시작하면 다음 재시도 때 적립됩니다 |
-| `POSTBACK_HMAC_KEY`가 비어 있음 | 503 `rejected_no_key` | 키를 넣고 다시 시작하면 다음 재시도 때 적립됩니다 |
+| `POSTBACK_HMAC_KEYS`에서 그 유닛의 키가 빈 값 | 503 `rejected_no_key` | 키를 넣고 다시 시작하면 다음 재시도 때 적립됩니다 |
 
 422·503은 버즈빌이 다시 보내는 동안 고쳐야 적립됩니다. 마지막 재시도가 지나면 버즈빌은 더 보내지 않으니, 늦어도 첫 시도 뒤 24시간 안에 고치세요. 그 안에 고치지 못했으면 버즈빌 담당 매니저에게 `transaction_id`를 알려 문의하세요.
 
@@ -181,8 +180,7 @@ pnpm test              # 서명, 중복 거래, 재화 대응, 개수 상한, �
 
 | 환경 변수 | 기본값 | 뜻 |
 | --- | --- | --- |
-| `POSTBACK_HMAC_KEY` | 빈 값 | 포스트백 HMAC 키 |
-| `ALLOWED_UNIT_IDS` | 빈 값 | 받을 유닛 id, 쉼표로 구분. 비어 있으면 모두 거절합니다. 모든 유닛이 `POSTBACK_HMAC_KEY` 하나를 쓴다고 봅니다 |
+| `POSTBACK_HMAC_KEYS` | `{}` | 받을 유닛 id를 그 유닛의 HMAC 키로 잇는 JSON. 예: `{"유닛 id":"키"}`. 표에 없는 유닛은 모두 거절합니다 |
 | `CURRENCY_MAP` | `{}` | `currency_id`를 게임 재화(`fuel`, `gem`, `basket`)로 잇는 JSON |
 | `MAX_CURRENCY_COUNT` | `1000000` | 포스트백(적립함 항목) 한 건의 재화 개수 상한. 넘으면 422로 돌려줍니다. 앱이 항목 하나의 개수를 32비트 정수로 받아 2147483647까지 넣을 수 있습니다. 여러 항목의 합계와 잔액은 앱이 64비트 정수로 더합니다 |
 | `ADMIN_TOKEN` | 빈 값 | `/admin/postbacks` 토큰. 비어 있으면 그 경로는 404입니다 |
@@ -229,9 +227,9 @@ SDK 초기화는 비동기로 끝나므로 로그인은 초기화가 끝난 뒤 
 
 서버에 서명한 포스트백을 직접 보내, 앱이 보상을 받아 가는지 볼 수 있습니다. 아래 명령에서 네 곳을 바꿔 씁니다.
 
-- `KEY`: `.env`의 `POSTBACK_HMAC_KEY`
+- `KEY`: `.env`의 `POSTBACK_HMAC_KEYS`에서 아래 유닛에 넣은 키
 - `USER_ID`: 앱 화면 맨 아래에 나오는 게임 계정 id
-- `YOUR_UNIT_ID`: `.env`의 `ALLOWED_UNIT_IDS`에 넣은 값
+- `YOUR_UNIT_ID`: `.env`의 `POSTBACK_HMAC_KEYS`에 넣은 유닛 id
 - `YOUR_CURRENCY_ID_1`: `CURRENCY_MAP`에서 `fuel`에 이은 `currency_id`
 
 `tx-test-1`은 시험용 거래 id, `1765594800`은 시험용 보상 시각입니다. 샘플 서버는 보상 시각으로 거절하지 않습니다.

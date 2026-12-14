@@ -66,10 +66,10 @@ export function createApp({ config, ledger, logger }: AppDeps): Hono {
 
   app.get("/healthz", (c) => {
     const dbOk = ledger.ping();
-    return c.json(
-      { ok: dbOk, postbackKeyConfigured: config.postbackHmacKey !== "" },
-      dbOk ? 200 : 503,
-    );
+    const keys = Object.values(config.postbackHmacKeys);
+    const postbackKeyConfigured =
+      keys.length > 0 && keys.every((key) => key !== "");
+    return c.json({ ok: dbOk, postbackKeyConfigured }, dbOk ? 200 : 503);
   });
 
   app.post(

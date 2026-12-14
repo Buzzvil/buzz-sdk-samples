@@ -9,6 +9,8 @@ import {
   sign,
   signWith,
   TEST_ADMIN_TOKEN,
+  TEST_KEY,
+  TEST_UNIT_ID,
   USER_ID,
 } from "./helpers.js";
 
@@ -169,7 +171,7 @@ describe("포스트백 적립", () => {
     },
   );
 
-  it("허용 목록에 없는 유닛은 서명이 맞아도 403으로 거절한다", async () => {
+  it("HMAC 키 표에 없는 유닛은 서명이 맞아도 403으로 거절한다", async () => {
     const { app, ledger } = setup();
 
     const res = await sendSignedPostback(app, { unit_id: "200000000000002" });
@@ -179,8 +181,24 @@ describe("포스트백 적립", () => {
     expect(ledger.recentPostbacks(1)[0]?.result).toBe("rejected_unit");
   });
 
-  it("HMAC 키가 비어 있으면 503으로 돌려줘 키를 넣은 뒤 재시도 때 적립되게 한다", async () => {
-    const { app, ledger } = setup({ postbackHmacKey: "" });
+  it("유닛마다 그 유닛의 HMAC 키로 서명을 확인한다", async () => {
+    const otherUnit = "200000000000002";
+    const otherKey = "test-only-fake-hmac-key-2";
+    const { app, ledger } = setup({
+      postbackHmacKeys: { [TEST_UNIT_ID]: TEST_KEY, [otherUnit]: otherKey },
+    });
+    const p = postbackParams({ unit_id: otherUnit, transaction_id: "tx-b" });
+
+    const wrongKey = await sendPostback(app, p, signWith(TEST_KEY, p));
+    const rightKey = await sendPostback(app, p, signWith(otherKey, p));
+
+    expect(wrongKey.status).toBe(403);
+    expect(rightKey.status).toBe(200);
+    expect(ledger.inbox(USER_ID).map((i) => i.id)).toEqual([1]);
+  });
+
+  it("HMAC 키 표의 키가 비어 있으면 503으로 돌려줘 키를 넣은 뒤 재시도 때 적립되게 한다", async () => {
+    const { app, ledger } = setup({ postbackHmacKeys: { [TEST_UNIT_ID]: "" } });
 
     const res = await sendSignedPostback(app);
 
