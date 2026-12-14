@@ -10,7 +10,6 @@ import {
   signWith,
   TEST_ADMIN_TOKEN,
   TEST_KEY,
-  TEST_UNIT_ID,
   USER_ID,
 } from "./helpers.js";
 
@@ -171,19 +170,7 @@ describe("포스트백 적립", () => {
     },
   );
 
-  it.each([["toString"], ["constructor"], ["__proto__"]])(
-    "unit_id가 객체 기본 속성 이름 '%s'이어도 HMAC 키 표에 없으면 403으로 거절한다",
-    async (unitId) => {
-      const { app, ledger } = setup();
-
-      const res = await sendSignedPostback(app, { unit_id: unitId });
-
-      expect(res.status).toBe(403);
-      expect(ledger.recentPostbacks(1)[0]?.result).toBe("rejected_unit");
-    },
-  );
-
-  it("HMAC 키 표에 없는 유닛은 서명이 맞아도 403으로 거절한다", async () => {
+  it("허용 목록에 없는 유닛은 서명이 맞아도 403으로 거절한다", async () => {
     const { app, ledger } = setup();
 
     const res = await sendSignedPostback(app, { unit_id: "200000000000002" });
@@ -193,24 +180,8 @@ describe("포스트백 적립", () => {
     expect(ledger.recentPostbacks(1)[0]?.result).toBe("rejected_unit");
   });
 
-  it("유닛마다 그 유닛의 HMAC 키로 서명을 확인한다", async () => {
-    const otherUnit = "200000000000002";
-    const otherKey = "test-only-fake-hmac-key-2";
-    const { app, ledger } = setup({
-      postbackHmacKeys: { [TEST_UNIT_ID]: TEST_KEY, [otherUnit]: otherKey },
-    });
-    const p = postbackParams({ unit_id: otherUnit, transaction_id: "tx-b" });
-
-    const wrongKey = await sendPostback(app, p, signWith(TEST_KEY, p));
-    const rightKey = await sendPostback(app, p, signWith(otherKey, p));
-
-    expect(wrongKey.status).toBe(403);
-    expect(rightKey.status).toBe(200);
-    expect(ledger.inbox(USER_ID).map((i) => i.id)).toEqual([1]);
-  });
-
-  it("HMAC 키 표의 키가 비어 있으면 503으로 돌려줘 키를 넣은 뒤 재시도 때 적립되게 한다", async () => {
-    const { app, ledger } = setup({ postbackHmacKeys: { [TEST_UNIT_ID]: "" } });
+  it("HMAC 키가 비어 있으면 503으로 돌려줘 키를 넣은 뒤 재시도 때 적립되게 한다", async () => {
+    const { app, ledger } = setup({ postbackHmacKey: "" });
 
     const res = await sendSignedPostback(app);
 
@@ -327,7 +298,7 @@ describe("포스트백 적립", () => {
     });
   });
 
-  it("HMAC 키 표에 없는 유닛에서 온 요청도 원문을 기록하지 않는다", async () => {
+  it("허용하지 않은 유닛에서 온 요청도 원문을 기록하지 않는다", async () => {
     const { app, ledger } = setup();
 
     await sendSignedPostback(app, { unit_id: "200000000000002" });
@@ -407,15 +378,10 @@ describe("포스트백 기록 조회", () => {
 
 describe("상태 확인", () => {
   it.each([
-    ["모든 유닛에 키가 있으면", true, { [TEST_UNIT_ID]: TEST_KEY }],
-    ["표가 비어 있으면", false, {}],
-    [
-      "키가 빈 유닛이 하나라도 있으면",
-      false,
-      { [TEST_UNIT_ID]: TEST_KEY, "200000000000002": "" },
-    ],
-  ])("%s postbackKeyConfigured가 %s다", async (_, expected, hmacKeys) => {
-    const { app } = setup({ postbackHmacKeys: hmacKeys });
+    ["HMAC 키가 있으면", true, TEST_KEY],
+    ["HMAC 키가 비어 있으면", false, ""],
+  ])("%s postbackKeyConfigured가 %s다", async (_, expected, key) => {
+    const { app } = setup({ postbackHmacKey: key });
 
     const res = await app.request("/healthz");
 

@@ -8,7 +8,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { type Config, unitsWithoutKey } from "./config.js";
+import type { Config } from "./config.js";
 import type { Ledger } from "./db.js";
 import type { Logger } from "./logger.js";
 import { handlePostback } from "./postback.js";
@@ -66,11 +66,10 @@ export function createApp({ config, ledger, logger }: AppDeps): Hono {
 
   app.get("/healthz", (c) => {
     const dbOk = ledger.ping();
-    const hmacKeys = config.postbackHmacKeys;
-    const postbackKeyConfigured =
-      Object.keys(hmacKeys).length > 0 &&
-      unitsWithoutKey(hmacKeys).length === 0;
-    return c.json({ ok: dbOk, postbackKeyConfigured }, dbOk ? 200 : 503);
+    return c.json(
+      { ok: dbOk, postbackKeyConfigured: config.postbackHmacKey !== "" },
+      dbOk ? 200 : 503,
+    );
   });
 
   app.post(
