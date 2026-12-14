@@ -169,14 +169,16 @@ describe("적립함", () => {
   });
 
   it("NUL 문자가 든 계정 id도 자기 claimId로 다시 물으면 같은 항목을 돌려준다", async () => {
-    const { app, ledger } = setup();
+    const { app } = setup();
     const userId = "player\u0000one";
     await sendSignedPostback(app, { user_id: userId });
 
-    ledger.claim(userId, CLAIM_ID, [1]);
-    const retried = ledger.claim(userId, CLAIM_ID, [1]);
+    const first = await claim(app, userId, { claimId: CLAIM_ID, ids: [1] });
+    const retried = await claim(app, userId, { claimId: CLAIM_ID, ids: [1] });
 
-    expect(retried).toMatchObject({ ok: true, items: [{ id: 1 }] });
+    expect(await claimedOf(first)).toEqual([[1, "fuel", 3]]);
+    expect(retried.status).toBe(200);
+    expect(await claimedOf(retried)).toEqual([[1, "fuel", 3]]);
   });
 
   it("ids가 양의 정수 배열이 아니면 400을 돌려준다", async () => {
