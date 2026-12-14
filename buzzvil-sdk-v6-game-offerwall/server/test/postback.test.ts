@@ -407,15 +407,15 @@ describe("포스트백 기록 조회", () => {
 
 describe("상태 확인", () => {
   it.each([
-    ["모든 유닛에 키가 있으면", { [TEST_UNIT_ID]: TEST_KEY }, true],
-    ["표가 비어 있으면", {}, false],
+    ["모든 유닛에 키가 있으면", true, { [TEST_UNIT_ID]: TEST_KEY }],
+    ["표가 비어 있으면", false, {}],
     [
       "키가 빈 유닛이 하나라도 있으면",
-      { [TEST_UNIT_ID]: TEST_KEY, "200000000000002": "" },
       false,
+      { [TEST_UNIT_ID]: TEST_KEY, "200000000000002": "" },
     ],
-  ])("%s postbackKeyConfigured가 %s다", async (_, keys, expected) => {
-    const { app } = setup({ postbackHmacKeys: keys });
+  ])("%s postbackKeyConfigured가 %s다", async (_, expected, hmacKeys) => {
+    const { app } = setup({ postbackHmacKeys: hmacKeys });
 
     const res = await app.request("/healthz");
 
